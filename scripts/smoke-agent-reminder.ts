@@ -53,7 +53,7 @@ function tomorrowAt(hour: number): number {
 }
 
 const writes = (turn: Turn) =>
-	turn.calls.filter((c) => !c.name.startsWith("list-"));
+	turn.calls.filter((c) => !c.name.startsWith("list_"));
 
 async function main() {
 	const failures: string[] = [];
