@@ -99,7 +99,7 @@ async function main() {
 			failures.push(`the agent did not call ${missing.join(", ")}`);
 		}
 		const listing = turn.calls.find(
-			(c) => c.name === "list_events" && c.output?.includes(renamed)
+			(c) => c.name === toolNamed("list events") && c.output?.includes(renamed)
 		);
 		if (!listing) {
 			failures.push("the agent's listing did not show the new title");
