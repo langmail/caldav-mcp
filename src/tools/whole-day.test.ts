@@ -3,6 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CalDAVClient, Event } from "ts-caldav";
 import { describe, expect, it } from "vitest";
+import { singleAccount } from "../accounts.js";
 import { registerCreateEvent } from "./create-event.js";
 import { registerListEvents } from "./list-events.js";
 import { registerUpdateEvent } from "./update-event.js";
@@ -80,10 +81,11 @@ function fakeCalendar(initial: Stored[] = []) {
 }
 
 async function connect(client: CalDAVClient) {
+	const accounts = singleAccount(client);
 	const server = new McpServer({ name: "test-server", version: "0.1.0" });
-	registerCreateEvent(client, server);
-	registerListEvents(client, server);
-	registerUpdateEvent(client, server);
+	registerCreateEvent(accounts, server);
+	registerListEvents(accounts, server);
+	registerUpdateEvent(accounts, server);
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 	await server.connect(serverSide);
 	const mcp = new Client({ name: "test-client", version: "0.1.0" });
@@ -109,11 +111,11 @@ const trip: Stored = {
 };
 
 describe("whole-day events through the MCP client", () => {
-	it("create-event stores the day named in a UTC date", async () => {
+	it("create_event stores the day named in a UTC date", async () => {
 		const { client, events } = fakeCalendar();
 		const mcp = await connect(client);
 
-		await call(mcp, "create-event", {
+		await call(mcp, "create_event", {
 			calendarUrl: "/cal/",
 			end: "2026-08-25T00:00:00Z",
 			start: "2026-08-25T00:00:00Z",
@@ -127,12 +129,12 @@ describe("whole-day events through the MCP client", () => {
 		});
 	});
 
-	it("create-event stores the day named in a date with an offset", async () => {
+	it("create_event stores the day named in a date with an offset", async () => {
 		const { client, events } = fakeCalendar();
 		const mcp = await connect(client);
 
 		// Midnight in Berlin, the way a caller there would write the 25th.
-		await call(mcp, "create-event", {
+		await call(mcp, "create_event", {
 			calendarUrl: "/cal/",
 			end: "2026-08-25T00:00:00+02:00",
 			start: "2026-08-25T00:00:00+02:00",
@@ -146,11 +148,11 @@ describe("whole-day events through the MCP client", () => {
 		});
 	});
 
-	it("update-event keeps the days when only the summary changes", async () => {
+	it("update_event keeps the days when only the summary changes", async () => {
 		const { client, events } = fakeCalendar([trip]);
 		const mcp = await connect(client);
 
-		await call(mcp, "update-event", {
+		await call(mcp, "update_event", {
 			calendarUrl: "/cal/",
 			summary: "Trip to Rome",
 			uid: "trip-1",
@@ -163,18 +165,18 @@ describe("whole-day events through the MCP client", () => {
 		});
 	});
 
-	it("dates from list-events can be passed back to update-event as they are", async () => {
+	it("dates from list_events can be passed back to update_event as they are", async () => {
 		const { client, events } = fakeCalendar([trip]);
 		const mcp = await connect(client);
 
 		const [listed] = JSON.parse(
-			await call(mcp, "list-events", {
+			await call(mcp, "list_events", {
 				calendarUrl: "/cal/",
 				end: "2026-09-01T00:00:00Z",
 				start: "2026-08-01T00:00:00Z",
 			})
 		);
-		await call(mcp, "update-event", {
+		await call(mcp, "update_event", {
 			calendarUrl: "/cal/",
 			end: listed.end,
 			start: listed.start,
@@ -189,12 +191,12 @@ describe("whole-day events through the MCP client", () => {
 		});
 	});
 
-	it("the list-events description the client sees explains whole-day dates", async () => {
+	it("the list_events description the client sees explains whole-day dates", async () => {
 		const { client } = fakeCalendar();
 		const mcp = await connect(client);
 
 		const { tools } = await mcp.listTools();
-		const listEvents = tools.find((t) => t.name === "list-events");
+		const listEvents = tools.find((t) => t.name === "list_events");
 
 		expect(listEvents?.description).toMatch(MENTIONS_WHOLE_DAY);
 	});

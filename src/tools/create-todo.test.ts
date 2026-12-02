@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
+import { singleAccount } from "../accounts.js";
 import { registerCreateTodo } from "./create-todo.js";
 
 type ToolHandler = (params: {
@@ -20,7 +21,7 @@ function makeServer() {
 	const originalRegisterTool = server.registerTool.bind(server);
 	server.registerTool = vi.fn(
 		(name: string, config: unknown, handler: ToolHandler) => {
-			if (name === "create-todo") {
+			if (name === "create_todo") {
 				toolHandler = handler;
 			}
 			return originalRegisterTool(name, config, handler);
@@ -34,7 +35,10 @@ function setup() {
 		createTodo: vi.fn().mockResolvedValue({ uid: "todo-123" }),
 	};
 	const { server, getHandler } = makeServer();
-	registerCreateTodo(mockClient as unknown as CalDAVClient, server);
+	registerCreateTodo(
+		singleAccount(mockClient as unknown as CalDAVClient),
+		server
+	);
 	const handler = getHandler();
 	if (!handler) {
 		throw new Error("handler not registered");

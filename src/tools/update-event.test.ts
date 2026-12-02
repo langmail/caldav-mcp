@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Event } from "ts-caldav";
 import { CalDAVClient } from "ts-caldav";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { singleAccount } from "../accounts.js";
 import { registerUpdateEvent } from "./update-event.js";
 
 type ToolHandler = (params: {
@@ -13,6 +14,8 @@ type ToolHandler = (params: {
 	wholeDay?: boolean;
 	description?: string;
 	location?: string;
+	reminderBefore?: string;
+	transparent?: boolean;
 	organizer?: string;
 	attendees?: string[];
 	recurrenceRule?: {
@@ -41,7 +44,7 @@ function makeServer() {
 	const originalRegisterTool = server.registerTool.bind(server);
 	server.registerTool = vi.fn(
 		(name: string, config: unknown, handler: ToolHandler) => {
-			if (name === "update-event") {
+			if (name === "update_event") {
 				toolHandler = handler;
 			}
 			return originalRegisterTool(name, config, handler);
@@ -63,7 +66,10 @@ describe("registerUpdateEvent", () => {
 		};
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -99,7 +105,10 @@ describe("registerUpdateEvent", () => {
 		};
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -124,7 +133,10 @@ describe("registerUpdateEvent", () => {
 		};
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -150,7 +162,10 @@ describe("registerUpdateEvent", () => {
 		};
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -181,7 +196,10 @@ describe("registerUpdateEvent", () => {
 		};
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -213,7 +231,10 @@ describe("registerUpdateEvent", () => {
 		};
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -240,7 +261,10 @@ describe("registerUpdateEvent", () => {
 		};
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -279,7 +303,10 @@ describe("registerUpdateEvent", () => {
 		};
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -332,7 +359,10 @@ describe("registerUpdateEvent whole-day handling", () => {
 			}),
 		};
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -465,6 +495,155 @@ describe("registerUpdateEvent whole-day handling", () => {
 			expect.objectContaining({ end: timed.end, start: timed.start })
 		);
 	});
+
+	it("sets reminder and keeps other custom fields when marking the event free", async () => {
+		const mockClient = {
+			getEventsByHref: vi.fn().mockResolvedValue([
+				{
+					...existingEvent,
+					customFields: { transp: "OPAQUE", "x-foo": "bar" },
+				},
+			]),
+			updateEvent: vi.fn().mockResolvedValue({ uid: "event-123" }),
+		};
+
+		const { server, getHandler } = makeServer();
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await handler({
+			calendarUrl: "/f/test-calendar/",
+			reminderBefore: "P3D",
+			transparent: true,
+			uid: "event-123",
+		});
+
+		const passed = mockClient.updateEvent.mock.calls[0]?.[1];
+		expect(passed?.alarms).toEqual([
+			{
+				action: "DISPLAY",
+				description: "Original summary",
+				trigger: "-P3D",
+			},
+		]);
+		expect(passed?.customFields).toEqual({
+			transp: "TRANSPARENT",
+			"x-foo": "bar",
+		});
+	});
+
+	it("leaves existing alarms and custom fields as they are when not provided", async () => {
+		const withExtras = {
+			...existingEvent,
+			alarms: [{ action: "DISPLAY" as const, trigger: "-PT15M" }],
+			customFields: { transp: "TRANSPARENT" },
+		};
+		const mockClient = {
+			getEventsByHref: vi.fn().mockResolvedValue([withExtras]),
+			updateEvent: vi.fn().mockResolvedValue({ uid: "event-123" }),
+		};
+
+		const { server, getHandler } = makeServer();
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await handler({
+			calendarUrl: "/f/test-calendar/",
+			summary: "Renamed",
+			uid: "event-123",
+		});
+
+		const passed = mockClient.updateEvent.mock.calls[0]?.[1];
+		expect(passed?.alarms).toEqual([
+			{ action: "DISPLAY", description: "Renamed", trigger: "-PT15M" },
+		]);
+		expect(passed?.customFields).toEqual(withExtras.customFields);
+	});
+
+	async function updateWith(
+		existing: Partial<Event>,
+		args: Record<string, unknown>
+	) {
+		const mockClient = {
+			getEventsByHref: vi
+				.fn()
+				.mockResolvedValue([{ ...existingEvent, ...existing }]),
+			updateEvent: vi.fn().mockResolvedValue({ uid: "event-123" }),
+		};
+		const { server, getHandler } = makeServer();
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+		await handler({
+			calendarUrl: "/f/test-calendar/",
+			uid: "event-123",
+			...args,
+		} as Parameters<typeof handler>[0]);
+		return mockClient.updateEvent.mock.calls[0]?.[1];
+	}
+
+	const emailAlarm = { action: "EMAIL" as const, trigger: "-P1D" };
+
+	it("keeps email alarms when it replaces the display reminder", async () => {
+		const passed = await updateWith(
+			{
+				alarms: [
+					emailAlarm,
+					{ action: "DISPLAY", description: "x", trigger: "-PT10M" },
+				],
+			},
+			{ reminderBefore: "PT1H" }
+		);
+
+		expect(passed?.alarms).toEqual([
+			emailAlarm,
+			{
+				action: "DISPLAY",
+				description: "Original summary",
+				trigger: "-PT1H",
+			},
+		]);
+	});
+
+	it("removes the display reminder when reminderBefore is null", async () => {
+		const passed = await updateWith(
+			{
+				alarms: [
+					emailAlarm,
+					{ action: "DISPLAY", description: "x", trigger: "-PT10M" },
+				],
+			},
+			{ reminderBefore: null }
+		);
+
+		expect(passed?.alarms).toEqual([emailAlarm]);
+	});
+
+	it("clears the free/busy status when transparent is null", async () => {
+		const passed = await updateWith(
+			{ customFields: { transp: "TRANSPARENT", "x-foo": "bar" } },
+			{ transparent: null }
+		);
+
+		expect(passed?.customFields).toEqual({ "x-foo": "bar" });
+	});
 });
 
 describe("registerUpdateEvent organizer and attendees", () => {
@@ -491,7 +670,10 @@ describe("registerUpdateEvent organizer and attendees", () => {
 			}),
 		};
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(mockClient as unknown as CalDAVClient, server);
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");
@@ -620,7 +802,7 @@ describe("registerUpdateEvent alarm round trip", () => {
 			.mockResolvedValue({ data: "", headers: {}, status: 204 });
 
 		const { server, getHandler } = makeServer();
-		registerUpdateEvent(client, server);
+		registerUpdateEvent(singleAccount(client), server);
 		const handler = getHandler();
 		if (!handler) {
 			throw new Error("handler not registered");

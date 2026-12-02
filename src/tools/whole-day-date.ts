@@ -119,7 +119,7 @@ export const eventEndSchema = eventDateSchema.describe(
 
 /**
  * Parses a `start` or `end` argument. A plain `YYYY-MM-DD`, which is what
- * list-events reports for a whole-day event, is only valid for a whole-day
+ * list_events reports for a whole-day event, is only valid for a whole-day
  * event: for a timed one it would silently mean midnight UTC.
  */
 export function toEventDate(
@@ -138,12 +138,12 @@ export function toEventDate(
 }
 
 /**
- * The calendar dates a whole-day event covers, as list-events reports them.
+ * The calendar dates a whole-day event covers, as list_events reports them.
  *
  * ical.js hands a `VALUE=DATE` back as local midnight, which serialises to the
  * previous day east of UTC. Reading the local calendar fields gives the date
  * the server stored. DTEND is exclusive, so the day before it is the last day
- * the event covers, which is also what create-event and update-event take as
+ * the event covers, which is also what create_event and update_event take as
  * `end`.
  */
 export function wholeDaySpan(event: Event) {

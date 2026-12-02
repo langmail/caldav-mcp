@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CalDAVClient } from "ts-caldav";
 import { z } from "zod";
-import { hrefFor, toCalendarPath } from "./caldav-href.js";
+import type { Accounts } from "../accounts.js";
+import { hrefFor } from "./caldav-href.js";
 import { isoDateTime } from "./iso-datetime.js";
 import { updatedAlarms } from "./reminder.js";
 import type { TodoStatus } from "./todo-status.js";
@@ -27,7 +27,7 @@ const reminderAtSchema = isoDateTime(
 
 export const updateTodoDefinition = {
 	description:
-		"Updates an existing task (VTODO) in the calendar specified by its URL. Only provided fields are changed. `reminderAt` replaces the task's reminders with one at that time, `null` removes all of them, and omitting it keeps them. To mark a task done, prefer the `complete-todo` tool.",
+		"Updates an existing task (VTODO) in the calendar specified by its URL. Only provided fields are changed. `reminderAt` replaces the task's reminders with one at that time, `null` removes all of them, and omitting it keeps them. To mark a task done, prefer the `complete_todo` tool.",
 	inputSchema: {
 		calendarUrl: z.string(),
 		description: z.string().optional(),
@@ -42,13 +42,13 @@ export const updateTodoDefinition = {
 		summary: z.string().optional(),
 		uid: z
 			.string()
-			.describe("Unique identifier of the todo to update (from list-todos)"),
+			.describe("Unique identifier of the todo to update (from list_todos)"),
 	},
-	name: "update-todo",
+	name: "update_todo",
 	returns: "The unique ID of the updated todo",
 } as const;
 
-export function registerUpdateTodo(client: CalDAVClient, server: McpServer) {
+export function registerUpdateTodo(accounts: Accounts, server: McpServer) {
 	server.registerTool(
 		updateTodoDefinition.name,
 		{
@@ -66,7 +66,9 @@ export function registerUpdateTodo(client: CalDAVClient, server: McpServer) {
 				reminderAt,
 				status,
 			} = args;
-			const calendarUrl = toCalendarPath(args.calendarUrl, client.baseUrl);
+			const { calendarUrl, client } = await accounts.forCalendar(
+				args.calendarUrl
+			);
 
 			const href = hrefFor(calendarUrl, uid);
 			const [existing] = await client.getTodosByHref(calendarUrl, [href]);
@@ -76,7 +78,7 @@ export function registerUpdateTodo(client: CalDAVClient, server: McpServer) {
 
 			// RFC 5545: a COMPLETED VTODO carries a COMPLETED timestamp. Keep status
 			// and that timestamp consistent so updating status here can't leave the
-			// task in the RFC-incomplete state complete-todo guards against. An
+			// task in the RFC-incomplete state complete_todo guards against. An
 			// existing completion time is preserved (completion happened once);
 			// transitioning away drops it. `completed` is pulled out of `existing`
 			// so the cleared case omits the property entirely rather than setting it

@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
+import { singleAccount } from "../accounts.js";
 import { registerListEvents } from "./list-events.js";
 
 type ToolHandler = (params: {
@@ -40,7 +41,7 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
@@ -48,7 +49,7 @@ describe("registerListEvents", () => {
 		) as typeof server.registerTool;
 
 		// Register the tool
-		registerListEvents(mockClient as CalDAVClient, server);
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
 
 		// Verify handler was captured
 		expect(toolHandler).toBeDefined();
@@ -96,14 +97,14 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerListEvents(mockClient as CalDAVClient, server);
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
 		expect(toolHandler).toBeDefined();
 
 		const result = await toolHandler({
@@ -148,14 +149,14 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerListEvents(mockClient as CalDAVClient, server);
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
 		expect(toolHandler).toBeDefined();
 
 		const result = await toolHandler({
@@ -198,14 +199,14 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerListEvents(mockClient as CalDAVClient, server);
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
 		expect(toolHandler).toBeDefined();
 
 		const result = await toolHandler({
@@ -254,14 +255,17 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerListEvents(mockClient as unknown as CalDAVClient, server);
+		registerListEvents(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		if (!toolHandler) {
 			throw new Error("handler not registered");
 		}
@@ -280,5 +284,59 @@ describe("registerListEvents", () => {
 		]);
 		expect(events[1]).not.toHaveProperty("organizer");
 		expect(events[1]).not.toHaveProperty("attendees");
+	});
+
+	it("includes alarms and the free/busy status when the event has them", async () => {
+		const mockClient = {
+			getEvents: vi.fn().mockResolvedValue([
+				{
+					alarms: [
+						{ action: "DISPLAY", description: "Lunch", trigger: "-PT30M" },
+						{ action: "EMAIL", trigger: "-P1D" },
+					],
+					customFields: { transp: "TRANSPARENT" },
+					end: new Date("2026-08-25T11:00:00Z"),
+					start: new Date("2026-08-25T10:00:00Z"),
+					summary: "Lunch",
+					uid: "with-extras",
+				},
+				{
+					end: new Date("2026-08-25T13:00:00Z"),
+					start: new Date("2026-08-25T12:00:00Z"),
+					summary: "Plain",
+					uid: "plain",
+				},
+			]),
+		};
+
+		let toolHandler: ToolHandler | null = null;
+		const server = new McpServer({ name: "test-server", version: "0.1.0" });
+		const originalRegisterTool = server.registerTool.bind(server);
+		server.registerTool = vi.fn(
+			(name: string, config: unknown, handler: ToolHandler) => {
+				if (name === "list_events") {
+					toolHandler = handler;
+				}
+				return originalRegisterTool(name, config, handler);
+			}
+		) as typeof server.registerTool;
+
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
+		expect(toolHandler).toBeDefined();
+
+		const result = await toolHandler({
+			calendarUrl: "/test/calendar/",
+			end: "2026-08-26T00:00:00Z",
+			start: "2026-08-25T00:00:00Z",
+		});
+
+		const [extras, plain] = JSON.parse(result.content[0].text);
+		expect(extras.alarms).toEqual([
+			{ action: "DISPLAY", trigger: "-PT30M" },
+			{ action: "EMAIL", trigger: "-P1D" },
+		]);
+		expect(extras.transparent).toBe(true);
+		expect(plain).not.toHaveProperty("alarms");
+		expect(plain).not.toHaveProperty("transparent");
 	});
 });

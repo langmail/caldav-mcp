@@ -1,7 +1,7 @@
 {
 	"name": "caldav-mcp",
-	"version": "0.13.2",
-	"description": "A CalDAV client using Model Context Protocol (MCP) to expose calendar operations as tools for AI assistants.",
+	"version": "1.0.1",
+	"description": "An MCP server that gives your AI agent the events and tasks of any CalDAV calendar.",
 	"homepage": "https://github.com/langmail/caldav-mcp#readme",
 	"bugs": {
 		"url": "https://github.com/langmail/caldav-mcp/issues"
@@ -33,7 +33,7 @@
 		"prepare": "lefthook install",
 		"semantic-release": "semantic-release",
 		"smoke": "npm run build && tsx --env-file=.env scripts/smoke.ts",
-		"smoke:agent": "npm run build && bash scripts/smoke-agent.sh && tsx --env-file=.env scripts/smoke-agent-reminder.ts",
+		"smoke:agent": "npm run build && bash scripts/smoke-agent.sh && tsx --env-file=.env scripts/smoke-agent-events.ts && tsx --env-file=.env scripts/smoke-agent-reminder.ts && tsx --env-file=.env scripts/smoke-agent-accounts.ts",
 		"smoke:http": "npm run build && SMOKE_TRANSPORT=http tsx --env-file=.env scripts/smoke.ts",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",

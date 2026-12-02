@@ -1,3 +1,37 @@
+## [1.0.1](https://github.com/langmail/caldav-mcp/compare/v1.0.0...v1.0.1) (2026-12-01)
+
+### Bug Fixes
+
+* **release:** publish the snake_case tool rename as 1.0.1 ([#222](https://github.com/langmail/caldav-mcp/issues/222)) ([d883130](https://github.com/langmail/caldav-mcp/commit/d88313037d346c549465a399c9081b9dda5d3562)), closes [#221](https://github.com/langmail/caldav-mcp/issues/221)
+
+# [1.0.0](https://github.com/langmail/caldav-mcp/compare/v0.15.0...v1.0.0) (2026-12-01)
+
+### Features
+
+* rename tools to snake_case ([#221](https://github.com/langmail/caldav-mcp/issues/221)) ([beb3f39](https://github.com/langmail/caldav-mcp/commit/beb3f3974b980d500ca7e9ad375e96ff077bdabb)), closes [#219](https://github.com/langmail/caldav-mcp/issues/219)
+
+### BREAKING CHANGES
+
+* every tool is renamed from kebab-case to snake_case:
+  list-calendars -> list_calendars, list-events -> list_events,
+  create-event -> create_event, update-event -> update_event,
+  delete-event -> delete_event, list-todos -> list_todos,
+  create-todo -> create_todo, update-todo -> update_todo,
+  complete-todo -> complete_todo, delete-todo -> delete_todo. Configs,
+  prompts and saved approvals that name an old tool must use the new name.
+
+# [0.15.0](https://github.com/langmail/caldav-mcp/compare/v0.14.0...v0.15.0) (2026-11-27)
+
+### Features
+
+* serve several CalDAV accounts from one server ([#209](https://github.com/langmail/caldav-mcp/issues/209)) ([70fdcae](https://github.com/langmail/caldav-mcp/commit/70fdcae61515ac051f2fcf01445db3fd1b54e4a3)), closes [#207](https://github.com/langmail/caldav-mcp/issues/207)
+
+# [0.14.0](https://github.com/langmail/caldav-mcp/compare/v0.13.2...v0.14.0) (2026-11-26)
+
+### Features
+
+* let events carry a reminder and a free/busy status ([#112](https://github.com/langmail/caldav-mcp/issues/112)) ([47fe35d](https://github.com/langmail/caldav-mcp/commit/47fe35d677e95737372ff5d479db36943f4e2e94))
+
 ## [0.13.2](https://github.com/langmail/caldav-mcp/compare/v0.13.1...v0.13.2) (2026-11-26)
 
 ### Bug Fixes

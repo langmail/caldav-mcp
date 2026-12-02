@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CalDAVClient } from "ts-caldav";
 import { z } from "zod";
-import { hrefFor, toCalendarPath } from "./caldav-href.js";
+import type { Accounts } from "../accounts.js";
+import { hrefFor } from "./caldav-href.js";
 import {
 	assertOrganizerForAttendees,
 	emailAddressOrEmptySchema,
@@ -9,6 +9,12 @@ import {
 	readScheduling,
 	toCalAddress,
 } from "./calendar-address.js";
+import {
+	reminderBeforeSchema,
+	transparentSchema,
+	updatedAlarms,
+	updatedCustomFields,
+} from "./event-extras.js";
 import type { RecurrenceRuleInput } from "./recurrence-rule.js";
 import { recurrenceRuleSchema, toRecurrenceRule } from "./recurrence-rule.js";
 import { writableAlarms } from "./reminder.js";
@@ -27,8 +33,10 @@ interface UpdateEventInput {
 	location?: string | undefined;
 	organizer?: string | undefined;
 	recurrenceRule?: RecurrenceRuleInput | undefined;
+	reminderBefore?: string | null | undefined;
 	start?: string | undefined;
 	summary?: string | undefined;
+	transparent?: boolean | null | undefined;
 	uid: string;
 	wholeDay?: boolean | undefined;
 }
@@ -47,25 +55,37 @@ export const updateEventDefinition = {
 				"Organizer email (no mailto:); pass to set or change ORGANIZER, or an empty string to remove it (only when the event has no attendees). Omit to leave it as stored."
 			),
 		recurrenceRule: recurrenceRuleSchema.optional(),
+		reminderBefore: reminderBeforeSchema
+			.nullable()
+			.optional()
+			.describe(
+				"Display reminder before the event start, as ISO 8601 duration in weeks, days, hours, minutes or seconds (e.g. P3D, PT30M). Replaces the event's existing display reminders; email and audio reminders are kept. Pass null to remove the display reminders."
+			),
 		start: eventStartSchema.optional(),
 		attendees: z
 			.array(emailAddressSchema)
 			.optional()
 			.describe(
-				"The complete new attendee list (no mailto:): it replaces the stored one, so get the current attendees from list-events and include everyone who should stay. An empty list removes all attendees. Omit to leave them as stored. Requires an organizer."
+				"The complete new attendee list (no mailto:): it replaces the stored one, so get the current attendees from list_events and include everyone who should stay. An empty list removes all attendees. Omit to leave them as stored. Requires an organizer."
 			),
 		summary: z.string().optional(),
+		transparent: transparentSchema
+			.nullable()
+			.optional()
+			.describe(
+				"Mark the event as free (true) or busy (false). Pass null to clear the free/busy status."
+			),
 		uid: z
 			.string()
 			.describe(
-				"Unique identifier of the event to update (obtained from list-events)"
+				"Unique identifier of the event to update (obtained from list_events)"
 			),
 		wholeDay: z
 			.boolean()
 			.optional()
 			.describe("Update whether this is a whole-day event"),
 	},
-	name: "update-event",
+	name: "update_event",
 	returns: "The unique ID of the updated event",
 } as const;
 
@@ -94,7 +114,21 @@ function mergeSchedulingFields(
 	};
 }
 
-export function registerUpdateEvent(client: CalDAVClient, server: McpServer) {
+// The scheduling fields, then TRANSP, applied to the stored customFields.
+function nextCustomFields(
+	stored: CustomFields | undefined,
+	organizer: string | undefined,
+	attendees: string[] | undefined,
+	transparent: boolean | null | undefined
+): CustomFields | undefined {
+	const scheduled =
+		organizer !== undefined || attendees !== undefined
+			? mergeSchedulingFields(stored, organizer, attendees)
+			: stored;
+	return updatedCustomFields(scheduled, transparent) ?? scheduled;
+}
+
+export function registerUpdateEvent(accounts: Accounts, server: McpServer) {
 	server.registerTool(
 		updateEventDefinition.name,
 		{
@@ -111,10 +145,14 @@ export function registerUpdateEvent(client: CalDAVClient, server: McpServer) {
 				description,
 				location,
 				recurrenceRule,
+				reminderBefore,
+				transparent,
 				organizer,
 				attendees,
 			} = args;
-			const calendarUrl = toCalendarPath(args.calendarUrl, client.baseUrl);
+			const { calendarUrl, client } = await accounts.forCalendar(
+				args.calendarUrl
+			);
 
 			const href = hrefFor(calendarUrl, uid);
 
@@ -124,10 +162,20 @@ export function registerUpdateEvent(client: CalDAVClient, server: McpServer) {
 			}
 
 			const effectiveWholeDay = wholeDay ?? existing.wholeDay;
+			const alarms = updatedAlarms(
+				existing.alarms && writableAlarms(existing.alarms),
+				reminderBefore,
+				summary ?? existing.summary
+			);
+			const customFields = nextCustomFields(
+				existing.customFields,
+				organizer,
+				attendees,
+				transparent
+			);
 
 			const updated = await client.updateEvent(calendarUrl, {
 				...existing,
-				...(existing.alarms && { alarms: writableAlarms(existing.alarms) }),
 				// Dates the caller doesn't pass are carried over; reshape them so the
 				// writer stores the same days. Explicit values below override these.
 				...(effectiveWholeDay && carryOverWholeDayDates(existing)),
@@ -144,13 +192,8 @@ export function registerUpdateEvent(client: CalDAVClient, server: McpServer) {
 				...(recurrenceRule !== undefined && {
 					recurrenceRule: toRecurrenceRule(recurrenceRule, effectiveWholeDay),
 				}),
-				...((organizer !== undefined || attendees !== undefined) && {
-					customFields: mergeSchedulingFields(
-						existing.customFields,
-						organizer,
-						attendees
-					),
-				}),
+				...(alarms !== undefined && { alarms }),
+				...(customFields !== undefined && { customFields }),
 			});
 
 			return {

@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   triage:
-    uses: langmail/factory/.github/workflows/triage-on-comment.yml@b1b36dcbf1e05ddcc9fabd3a13f535c4f8b21c71 # v0.6.0
+    uses: langmail/factory/.github/workflows/triage-on-comment.yml@19463e45056b7a0142b31bb122497f15cffbdd7f # v0.10.0
     permissions:
       contents: read
       issues: write

@@ -1,21 +1,38 @@
 name: Claude Code Review
 
 # The review runs in langmail/factory's review.yml, whose sync PRs move the
-# pin. What matters in this repo is in REVIEW.md.
+# pins. What matters in this repo is in REVIEW.md. A maintainer's
+# /claude-review comment asks for a review on any open PR, including one from
+# a fork.
 
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
+  issue_comment:
+    types: [created]
 
 permissions: {}
 
 jobs:
   review:
-    uses: langmail/factory/.github/workflows/review.yml@b1b36dcbf1e05ddcc9fabd3a13f535c4f8b21c71 # v0.6.0
+    if: github.event_name == 'pull_request'
+    uses: langmail/factory/.github/workflows/review.yml@19463e45056b7a0142b31bb122497f15cffbdd7f # v0.10.0
     permissions:
       contents: read
       pull-requests: write
       issues: write
       id-token: write
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # No id-token: this run reads a fork's code and text with the run's own
+  # token (review.yml). Other comments start no run.
+  review-on-request:
+    if: github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/claude-review')
+    uses: langmail/factory/.github/workflows/review.yml@19463e45056b7a0142b31bb122497f15cffbdd7f # v0.10.0
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
