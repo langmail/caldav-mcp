@@ -1,5 +1,6 @@
 import ICAL from "ical.js";
 import type { Alarm, Event } from "ts-caldav";
+import { normalizeUntil } from "./recurrence.js";
 
 // A change to a recurring series by its UID reaches the master component
 // through ts-caldav's `updateEvent`, which amends only the one VEVENT whose
@@ -128,10 +129,12 @@ export function inheritToOverrides(
 	}
 	let vcalendar: ICAL.Component;
 	try {
-		vcalendar = new ICAL.Component(ICAL.parse(master.ics));
+		// ical.js misreads an extended-form UNTIL, which ts-caldav repairs
+		// before parsing too; written back unrepaired it breaks the RRULE.
+		vcalendar = new ICAL.Component(ICAL.parse(normalizeUntil(master.ics)));
 	} catch {
-		// ts-caldav repairs a few malformed values (an extended RRULE UNTIL)
-		// before parsing; such a resource gets the master update alone.
+		// Calendar data ts-caldav could read but ical.js cannot: the master
+		// update alone, as before.
 		return;
 	}
 	const vevents = vcalendar.getAllSubcomponents("vevent");

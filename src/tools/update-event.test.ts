@@ -992,6 +992,22 @@ describe("registerUpdateEvent on a series with overrides", () => {
 		expect(text(override, "summary")).toBe("Team sync");
 	});
 
+	it("keeps a series' RRULE whose UNTIL is in extended form", async () => {
+		const extended = master.map((line) =>
+			line.startsWith("RRULE:")
+				? "RRULE:FREQ=WEEKLY;UNTIL=2026-12-31T23:59:59Z"
+				: line
+		);
+		const vevents = await componentsAfter(resource(inherited, extended), {
+			summary: "Team sync",
+		});
+
+		expect(text(vevents.master, "rrule")).toBe(
+			"FREQ=WEEKLY;UNTIL=20261231T235959Z"
+		);
+		expect(text(vevents["2026-12-08T09:00:00Z"], "summary")).toBe("Team sync");
+	});
+
 	it("updates a resource that holds only overrides as before", async () => {
 		const vevents = await componentsAfter(resource(inherited, own), {
 			summary: "Team sync",

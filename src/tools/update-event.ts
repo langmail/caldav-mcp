@@ -150,11 +150,12 @@ function seriesChange(
 		...(description !== undefined && { description }),
 		...(location !== undefined && { location }),
 		...(reminderBefore !== undefined && { alarms }),
-		...(customFields !== undefined && {
-			customFields: Object.fromEntries(
-				changedCustom.map((name) => [name, customFields[name]])
-			),
-		}),
+		...(customFields !== undefined &&
+			changedCustom.length > 0 && {
+				customFields: Object.fromEntries(
+					changedCustom.map((name) => [name, customFields[name]])
+				),
+			}),
 	};
 }
 
