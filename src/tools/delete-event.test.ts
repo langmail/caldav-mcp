@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
+import { singleAccount } from "../accounts.js";
 import { registerDeleteEvent } from "./delete-event.js";
 
 type ToolHandler = (params: {
@@ -24,14 +25,17 @@ describe("registerDeleteEvent", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "delete-event") {
+				if (name === "delete_event") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerDeleteEvent(mockClient as unknown as CalDAVClient, server);
+		registerDeleteEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 
 		expect(toolHandler).toBeDefined();
 
@@ -66,14 +70,17 @@ describe("registerDeleteEvent", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "delete-event") {
+				if (name === "delete_event") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerDeleteEvent(mockClient as unknown as CalDAVClient, server);
+		registerDeleteEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 
 		await toolHandler({
 			calendarUrl: "/cal/work/",
@@ -111,14 +118,17 @@ describe("registerDeleteEvent", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "delete-event") {
+				if (name === "delete_event") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerDeleteEvent(mockClient as unknown as CalDAVClient, server);
+		registerDeleteEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 
 		expect(toolHandler).toBeDefined();
 

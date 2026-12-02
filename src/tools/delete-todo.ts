@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CalDAVClient } from "ts-caldav";
 import { CalDAVError } from "ts-caldav";
 import { z } from "zod";
-import { hrefFor, toCalendarPath } from "./caldav-href.js";
+import type { Accounts } from "../accounts.js";
+import { hrefFor } from "./caldav-href.js";
 
 interface DeleteTodoInput {
 	calendarUrl: string;
@@ -15,13 +15,13 @@ export const deleteTodoDefinition = {
 		calendarUrl: z.string(),
 		uid: z
 			.string()
-			.describe("Unique identifier of the todo to delete (from list-todos)"),
+			.describe("Unique identifier of the todo to delete (from list_todos)"),
 	},
-	name: "delete-todo",
+	name: "delete_todo",
 	returns: "Confirmation message when the todo is successfully deleted",
 } as const;
 
-export function registerDeleteTodo(client: CalDAVClient, server: McpServer) {
+export function registerDeleteTodo(accounts: Accounts, server: McpServer) {
 	server.registerTool(
 		deleteTodoDefinition.name,
 		{
@@ -30,10 +30,12 @@ export function registerDeleteTodo(client: CalDAVClient, server: McpServer) {
 		},
 		async (args: DeleteTodoInput) => {
 			const { uid } = args;
-			const calendarUrl = toCalendarPath(args.calendarUrl, client.baseUrl);
-			// Map a missing object onto the same friendly message complete-todo and
-			// update-todo raise, so all three todo tools report a missing task the
-			// same way. (delete-event still surfaces the raw transport error; the
+			const { calendarUrl, client } = await accounts.forCalendar(
+				args.calendarUrl
+			);
+			// Map a missing object onto the same friendly message complete_todo and
+			// update_todo raise, so all three todo tools report a missing task the
+			// same way. (delete_event still surfaces the raw transport error; the
 			// event family is left as-is.) Non-404 failures propagate untouched.
 			let etag: string;
 			try {

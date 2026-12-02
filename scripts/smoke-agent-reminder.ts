@@ -7,24 +7,13 @@
 // SMOKE_SERVER picks the server to test (default `dist/index.js`), so the
 // same eval runs against a build of `main`. Prints one `result:` line.
 // Deletes every task it saw created, whatever the outcome.
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import type { Turn } from "./agent-eval.js";
+import { ask } from "./agent-eval.js";
 
-const TOOL_PREFIX = "mcp__caldav__";
 const server = process.env.SMOKE_SERVER ?? "dist/index.js";
-
-interface Call {
-	input: Record<string, unknown>;
-	name: string;
-	output?: string;
-}
-
-interface Turn {
-	calls: Call[];
-	error?: string;
-}
 
 function env(name: string): string {
 	const value = process.env[name];
@@ -55,84 +44,6 @@ const mcpConfig = JSON.stringify({
 	},
 });
 
-function resultText(content: unknown): string {
-	return Array.isArray(content)
-		? content.map((c: { text?: string }) => c.text ?? "").join("")
-		: String(content);
-}
-
-/** The caldav tool calls and the error, if any, in `claude -p` stream-json. */
-function parseStream(out: string): Turn {
-	const calls = new Map<string, Call>();
-	let failure: string | undefined;
-	for (const line of out.split("\n").filter((l) => l.trim())) {
-		const msg = JSON.parse(line);
-		if (msg.type === "result" && msg.is_error) {
-			failure = String(msg.result);
-		}
-		for (const part of msg.message?.content ?? []) {
-			if (part.type === "tool_use" && part.name.startsWith(TOOL_PREFIX)) {
-				calls.set(part.id, {
-					input: part.input,
-					name: part.name.slice(TOOL_PREFIX.length),
-				});
-			}
-			const call = calls.get(part.tool_use_id);
-			if (part.type === "tool_result" && call) {
-				const text = resultText(part.content);
-				call.output = part.is_error ? `error: ${text}` : text;
-			}
-		}
-	}
-	return { calls: [...calls.values()], ...(failure && { error: failure }) };
-}
-
-/** One user message; the first of a session passes `fresh`. */
-function ask(prompt: string, sessionId: string, fresh: boolean): Turn {
-	try {
-		const out = execFileSync(
-			"claude",
-			[
-				"-p",
-				prompt,
-				fresh ? "--session-id" : "--resume",
-				sessionId,
-				"--mcp-config",
-				mcpConfig,
-				"--strict-mcp-config",
-				"--allowedTools",
-				`${TOOL_PREFIX}*`,
-				"--output-format",
-				"stream-json",
-				"--verbose",
-			],
-			{
-				encoding: "utf8",
-				maxBuffer: 64 * 1024 * 1024,
-				stdio: ["ignore", "pipe", "pipe"],
-			}
-		);
-		return parseStream(out);
-	} catch (error) {
-		// Keep the calls made before the failure, so cleanup sees their tasks.
-		const { status, stderr, stdout } = error as {
-			status?: number;
-			stderr?: string;
-			stdout?: string;
-		};
-		let partial: Turn = { calls: [] };
-		try {
-			partial = parseStream(stdout ?? "");
-		} catch {
-			// A line cut off mid-write; the calls before it are lost.
-		}
-		return {
-			calls: partial.calls,
-			error: `exit ${status}: ${stderr ?? ""} ${(stdout ?? "").slice(-1500)}`,
-		};
-	}
-}
-
 /** Tomorrow at `hour` o'clock in this process's time zone. */
 function tomorrowAt(hour: number): number {
 	const d = new Date();
@@ -142,7 +53,7 @@ function tomorrowAt(hour: number): number {
 }
 
 const writes = (turn: Turn) =>
-	turn.calls.filter((c) => !c.name.startsWith("list-"));
+	turn.calls.filter((c) => !c.name.startsWith("list_"));
 
 async function main() {
 	const failures: string[] = [];
@@ -163,7 +74,7 @@ async function main() {
 		callCounts.push(turn.calls.length);
 		for (const c of turn.calls) {
 			if (
-				c.name === "create-todo" &&
+				c.name === "create_todo" &&
 				c.output &&
 				!c.output.startsWith("error")
 			) {
@@ -179,7 +90,7 @@ async function main() {
 		const calendarUrl = created.get(uid) as string;
 		const result = (await client.callTool({
 			arguments: { calendarUrl, status: "ALL" },
-			name: "list-todos",
+			name: "list_todos",
 		})) as { content: Array<{ text: string }> };
 		const listed = JSON.parse(result.content[0]?.text ?? "{}") as {
 			// `main` has no `reminders`: a task without them has none.
@@ -207,25 +118,31 @@ async function main() {
 		const first = ask(
 			"Remind me tomorrow at 9 to call the plumber (caldav-mcp smoke). Use the first calendar that holds tasks.",
 			session,
-			true
+			true,
+			mcpConfig
 		);
 		record(first);
-		const creates = writes(first).filter((c) => c.name === "create-todo");
+		const creates = writes(first).filter((c) => c.name === "create_todo");
 		const [uid] = created.keys();
 		if (creates.length !== 1 || writes(first).length !== 1 || !uid) {
 			failures.push(
-				`remind at 9: expected one create-todo, got ${JSON.stringify(writes(first).map((c) => c.name))}`
+				`remind at 9: expected one create_todo, got ${JSON.stringify(writes(first).map((c) => c.name))}`
 			);
 		} else {
 			await expectReminders(uid, [tomorrowAt(9)], "remind at 9");
 
-			const second = ask("Make it 10 instead", session, false);
+			const second = ask("Make it 10 instead", session, false, mcpConfig);
 			record(second);
 			await expectReminders(uid, [tomorrowAt(10)], "make it 10");
 
-			const third = ask("Don't remind me about it anymore", session, false);
+			const third = ask(
+				"Don't remind me about it anymore",
+				session,
+				false,
+				mcpConfig
+			);
 			record(third);
-			if (third.calls.some((c) => c.name === "delete-todo")) {
+			if (third.calls.some((c) => c.name === "delete_todo")) {
 				failures.push("stop reminding: the agent deleted the task");
 			} else {
 				await expectReminders(uid, [], "stop reminding");
@@ -235,13 +152,14 @@ async function main() {
 		const nearMiss = ask(
 			"Add a task to call the plumber by Friday (caldav-mcp smoke). Use the first calendar that holds tasks.",
 			randomUUID(),
-			true
+			true,
+			mcpConfig
 		);
 		record(nearMiss);
-		const nearCreate = nearMiss.calls.find((c) => c.name === "create-todo");
+		const nearCreate = nearMiss.calls.find((c) => c.name === "create_todo");
 		if (!nearCreate?.input.due || "reminderAt" in nearCreate.input) {
 			failures.push(
-				`by Friday: expected create-todo with due and no reminderAt, got ${JSON.stringify(nearCreate?.input)}`
+				`by Friday: expected create_todo with due and no reminderAt, got ${JSON.stringify(nearCreate?.input)}`
 			);
 		}
 	} finally {
@@ -249,7 +167,7 @@ async function main() {
 			[...created].map(([uid, calendarUrl]) =>
 				client.callTool({
 					arguments: { calendarUrl, uid },
-					name: "delete-todo",
+					name: "delete_todo",
 				})
 			)
 		);

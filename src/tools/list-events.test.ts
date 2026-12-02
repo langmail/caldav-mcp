@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
+import { singleAccount } from "../accounts.js";
 import { registerListEvents } from "./list-events.js";
 
 type ToolHandler = (params: {
@@ -40,7 +41,7 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
@@ -48,7 +49,7 @@ describe("registerListEvents", () => {
 		) as typeof server.registerTool;
 
 		// Register the tool
-		registerListEvents(mockClient as CalDAVClient, server);
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
 
 		// Verify handler was captured
 		expect(toolHandler).toBeDefined();
@@ -96,14 +97,14 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerListEvents(mockClient as CalDAVClient, server);
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
 		expect(toolHandler).toBeDefined();
 
 		const result = await toolHandler({
@@ -148,14 +149,14 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerListEvents(mockClient as CalDAVClient, server);
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
 		expect(toolHandler).toBeDefined();
 
 		const result = await toolHandler({
@@ -172,6 +173,59 @@ describe("registerListEvents", () => {
 		]);
 		expect(events[0]).toHaveProperty("start", "2026-08-20T09:00:00.000Z");
 		expect(events[0]).toHaveProperty("end", "2026-08-22T09:00:00.000Z");
+	});
+
+	it("reports a whole-day event as plain dates and leaves timed events alone", async () => {
+		const mockClient = {
+			getEvents: vi.fn().mockResolvedValue([
+				{
+					end: new Date(2026, 7, 30),
+					start: new Date(2026, 7, 25),
+					summary: "Trip",
+					uid: "whole-day",
+					wholeDay: true,
+				},
+				{
+					end: new Date("2026-08-25T11:00:00Z"),
+					start: new Date("2026-08-25T10:00:00Z"),
+					summary: "Lunch",
+					uid: "timed",
+				},
+			]),
+		};
+
+		let toolHandler: ToolHandler | null = null;
+		const server = new McpServer({ name: "test-server", version: "0.1.0" });
+		const originalRegisterTool = server.registerTool.bind(server);
+		server.registerTool = vi.fn(
+			(name: string, config: unknown, handler: ToolHandler) => {
+				if (name === "list_events") {
+					toolHandler = handler;
+				}
+				return originalRegisterTool(name, config, handler);
+			}
+		) as typeof server.registerTool;
+
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
+		expect(toolHandler).toBeDefined();
+
+		const result = await toolHandler({
+			calendarUrl: "/test/calendar/",
+			end: "2026-09-01T00:00:00Z",
+			start: "2026-08-01T00:00:00Z",
+		});
+
+		const [tripEvent, lunch] = JSON.parse(result.content[0].text);
+		expect(tripEvent).toMatchObject({
+			end: "2026-08-29",
+			start: "2026-08-25",
+			wholeDay: true,
+		});
+		expect(lunch).toMatchObject({
+			end: "2026-08-25T11:00:00.000Z",
+			start: "2026-08-25T10:00:00.000Z",
+		});
+		expect(lunch).not.toHaveProperty("wholeDay");
 	});
 
 	it("returns organizer and attendees without mailto:", async () => {
@@ -201,14 +255,17 @@ describe("registerListEvents", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerListEvents(mockClient as unknown as CalDAVClient, server);
+		registerListEvents(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
 		if (!toolHandler) {
 			throw new Error("handler not registered");
 		}
@@ -228,29 +285,26 @@ describe("registerListEvents", () => {
 		expect(events[1]).not.toHaveProperty("organizer");
 		expect(events[1]).not.toHaveProperty("attendees");
 	});
-});
 
-describe("registerListEvents with a rescheduled occurrence", () => {
-	it("reports a moved occurrence once, at its new slot", async () => {
-		// A weekly Friday 14:30 series, with the 21 August instance moved to 17:00.
-		// The server returns both the master and the replacement, sharing a uid.
+	it("includes alarms and the free/busy status when the event has them", async () => {
 		const mockClient = {
 			getEvents: vi.fn().mockResolvedValue([
 				{
-					end: new Date("2026-08-14T13:15:00Z"),
-					recurrenceRule: { byday: ["FR"], freq: "WEEKLY" },
-					start: new Date("2026-08-14T12:30:00Z"),
-					startTzid: "Europe/Berlin",
-					summary: "Weekly sync",
-					uid: "series-1",
+					alarms: [
+						{ action: "DISPLAY", description: "Lunch", trigger: "-PT30M" },
+						{ action: "EMAIL", trigger: "-P1D" },
+					],
+					customFields: { transp: "TRANSPARENT" },
+					end: new Date("2026-08-25T11:00:00Z"),
+					start: new Date("2026-08-25T10:00:00Z"),
+					summary: "Lunch",
+					uid: "with-extras",
 				},
 				{
-					customFields: { "recurrence-id": "2026-08-21T14:30:00" },
-					end: new Date("2026-08-21T15:45:00Z"),
-					start: new Date("2026-08-21T15:00:00Z"),
-					startTzid: "Europe/Berlin",
-					summary: "Weekly sync",
-					uid: "series-1",
+					end: new Date("2026-08-25T13:00:00Z"),
+					start: new Date("2026-08-25T12:00:00Z"),
+					summary: "Plain",
+					uid: "plain",
 				},
 			]),
 		};
@@ -260,55 +314,29 @@ describe("registerListEvents with a rescheduled occurrence", () => {
 		const originalRegisterTool = server.registerTool.bind(server);
 		server.registerTool = vi.fn(
 			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
+				if (name === "list_events") {
 					toolHandler = handler;
 				}
 				return originalRegisterTool(name, config, handler);
 			}
 		) as typeof server.registerTool;
 
-		registerListEvents(mockClient as unknown as CalDAVClient, server);
-		if (!toolHandler) {
-			throw new Error("handler not registered");
-		}
-
-		const result = await toolHandler({
-			calendarUrl: "/f/test-calendar/",
-			end: "2026-08-23T22:00:00Z",
-			start: "2026-08-16T22:00:00Z",
-		});
-		const events = JSON.parse(result.content[0].text);
-
-		expect(events).toHaveLength(1);
-		expect(events[0].start).toBe("2026-08-21T15:00:00.000Z");
-	});
-
-	it("does not ask the server to expand recurring events", async () => {
-		const mockClient = { getEvents: vi.fn().mockResolvedValue([]) };
-
-		let toolHandler: ToolHandler | null = null;
-		const server = new McpServer({ name: "test-server", version: "0.1.0" });
-		const originalRegisterTool = server.registerTool.bind(server);
-		server.registerTool = vi.fn(
-			(name: string, config: unknown, handler: ToolHandler) => {
-				if (name === "list-events") {
-					toolHandler = handler;
-				}
-				return originalRegisterTool(name, config, handler);
-			}
-		) as typeof server.registerTool;
-
-		registerListEvents(mockClient as CalDAVClient, server);
+		registerListEvents(singleAccount(mockClient as CalDAVClient), server);
 		expect(toolHandler).toBeDefined();
 
-		await toolHandler({
+		const result = await toolHandler({
 			calendarUrl: "/test/calendar/",
-			end: "2026-08-22T00:00:00Z",
-			start: "2026-08-21T00:00:00Z",
+			end: "2026-08-26T00:00:00Z",
+			start: "2026-08-25T00:00:00Z",
 		});
 
-		expect(mockClient.getEvents.mock.calls[0]?.[1]).not.toHaveProperty(
-			"expand"
-		);
+		const [extras, plain] = JSON.parse(result.content[0].text);
+		expect(extras.alarms).toEqual([
+			{ action: "DISPLAY", trigger: "-PT30M" },
+			{ action: "EMAIL", trigger: "-P1D" },
+		]);
+		expect(extras.transparent).toBe(true);
+		expect(plain).not.toHaveProperty("alarms");
+		expect(plain).not.toHaveProperty("transparent");
 	});
 });

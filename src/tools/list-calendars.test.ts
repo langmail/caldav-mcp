@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
+import { singleAccount } from "../accounts.js";
 import {
 	listCalendarsDefinition,
 	registerListCalendars,
@@ -29,11 +30,11 @@ function register(baseUrl: string, urls: string[]) {
 	};
 
 	registerListCalendars(
-		mockClient as unknown as CalDAVClient,
+		singleAccount(mockClient as unknown as CalDAVClient),
 		server as unknown as McpServer
 	);
 	if (!handler) {
-		throw new Error("list-calendars was not registered");
+		throw new Error("list_calendars was not registered");
 	}
 	const registered = handler;
 	const call = async () => {

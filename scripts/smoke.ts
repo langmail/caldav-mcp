@@ -7,7 +7,6 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { hrefFor } from "../src/tools/caldav-href.js";
 
 const ABSOLUTE_URL = /^https?:\/\//u;
-const BARE_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 const RRULE_LINE = /^RRULE:(?<rule>.*)$/mu;
 const RRULE_UNTIL = /(?:^|;)UNTIL=(?<until>[^;]*)/u;
 
@@ -60,24 +59,8 @@ function expectIcsProp(ics: string, name: string, expectedValue: string) {
 	}
 }
 
-// Until #100 lands, list-events returns a whole-day start as the instant of
-// local midnight; read it back as a local calendar date so the check holds
-// in any TZ (the server is spawned with this process's TZ). A bare date is
-// taken as is.
-function listedCalendarDate(value: string): string {
-	if (BARE_DATE.test(value)) {
-		return value;
-	}
-	const d = new Date(value);
-	return [
-		d.getFullYear(),
-		String(d.getMonth() + 1).padStart(2, "0"),
-		String(d.getDate()).padStart(2, "0"),
-	].join("-");
-}
-
 async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
-	// Whole-day dates are checked against the stored ICS: list-events does not
+	// Whole-day dates are checked against the stored ICS: list_events does not
 	// show VALUE=DATE or the RRULE, and both are where the off-by-ones hide.
 	const auth = `Basic ${Buffer.from(
 		`${requireEnv("CALDAV_USERNAME")}:${requireEnv("CALDAV_PASSWORD")}`
@@ -102,14 +85,14 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 				start: "2030-08-18T10:00:00Z",
 				summary: "caldav-mcp smoke timed to whole-day",
 			},
-			name: "create-event",
+			name: "create_event",
 		})
 	);
 	try {
 		unwrapText(
 			await client.callTool({
 				arguments: { calendarUrl, uid: convertUid, wholeDay: true },
-				name: "update-event",
+				name: "update_event",
 			})
 		);
 		const ics = await fetchIcs(convertUid);
@@ -119,7 +102,7 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 	} finally {
 		await client.callTool({
 			arguments: { calendarUrl, uid: convertUid },
-			name: "delete-event",
+			name: "delete_event",
 		});
 	}
 
@@ -140,7 +123,7 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 		.slice(0, 10)
 		.replaceAll("-", "")}`;
 	// A yearly rule ending four years on (a leap day stays valid), so the UNTIL
-	// that create-event writes is checked too.
+	// that create_event writes is checked too.
 	const offsetWholeDayUntil = `${Number(offsetWholeDayDate.slice(0, 4)) + 4}${offsetWholeDayDate.slice(4)}`;
 	async function listOffsetWholeDay(eventUid: string) {
 		const windowStart = new Date(`${offsetWholeDayDate}T00:00:00Z`);
@@ -155,7 +138,7 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 						end: windowEnd.toISOString(),
 						start: windowStart.toISOString(),
 					},
-					name: "list-events",
+					name: "list_events",
 				})
 			)
 		) as Array<{ uid: string; start: string; location?: string }>;
@@ -208,7 +191,7 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 				summary: `caldav-mcp smoke whole-day ${offsetWholeDayDate}`,
 				wholeDay: true,
 			},
-			name: "create-event",
+			name: "create_event",
 		})
 	);
 	log("created whole-day event", {
@@ -217,9 +200,7 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 	});
 	try {
 		const offsetWholeDayListed = await listOffsetWholeDay(offsetWholeDayUid);
-		const offsetWholeDayListedDate = listedCalendarDate(
-			offsetWholeDayListed.start
-		);
+		const offsetWholeDayListedDate = offsetWholeDayListed.start;
 		if (offsetWholeDayListedDate !== offsetWholeDayDate) {
 			throw new Error(
 				`Whole-day event date shifted on create: expected ${offsetWholeDayDate}, got ${offsetWholeDayListedDate} (input ${offsetWholeDayIso})`
@@ -240,7 +221,7 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 					location: offsetWholeDayLocation,
 					uid: offsetWholeDayUid,
 				},
-				name: "update-event",
+				name: "update_event",
 			})
 		);
 		const offsetWholeDayUpdated = await listOffsetWholeDay(offsetWholeDayUid);
@@ -249,9 +230,7 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 				`Location not updated: ${offsetWholeDayUpdated.location} !== ${offsetWholeDayLocation}`
 			);
 		}
-		const offsetWholeDayUpdatedDate = listedCalendarDate(
-			offsetWholeDayUpdated.start
-		);
+		const offsetWholeDayUpdatedDate = offsetWholeDayUpdated.start;
 		if (offsetWholeDayUpdatedDate !== offsetWholeDayDate) {
 			throw new Error(
 				`Whole-day event date shifted on a location-only update: expected ${offsetWholeDayDate}, got ${offsetWholeDayUpdatedDate}`
@@ -270,7 +249,7 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 	} finally {
 		await client.callTool({
 			arguments: { calendarUrl, uid: offsetWholeDayUid },
-			name: "delete-event",
+			name: "delete_event",
 		});
 		log("deleted whole-day event");
 	}
@@ -285,13 +264,13 @@ async function todoReminders(
 		unwrapText(
 			await client.callTool({
 				arguments: { calendarUrl, status: "ALL" },
-				name: "list-todos",
+				name: "list_todos",
 			})
 		)
 	) as { todos: Array<{ uid: string; reminders: string[] }> };
 	const found = listed.todos.find((t) => t.uid === uid);
 	if (!found) {
-		throw new Error(`Todo ${uid} not found in list-todos`);
+		throw new Error(`Todo ${uid} not found in list_todos`);
 	}
 	return found.reminders;
 }
@@ -328,7 +307,7 @@ async function smokeTodos(client: Client, calendars: ListedCalendar[]) {
 					reminderAt,
 					summary: todoSummary,
 				},
-				name: "create-todo",
+				name: "create_todo",
 			})
 		);
 		log("created todo", todoUid);
@@ -337,7 +316,7 @@ async function smokeTodos(client: Client, calendars: ListedCalendar[]) {
 			unwrapText(
 				await client.callTool({
 					arguments: { calendarUrl: todoCalendarUrl, status: "ALL" },
-					name: "list-todos",
+					name: "list_todos",
 				})
 			)
 		) as {
@@ -350,27 +329,27 @@ async function smokeTodos(client: Client, calendars: ListedCalendar[]) {
 		};
 		const foundTodo = listedTodos.todos.find((t) => t.uid === todoUid);
 		if (!foundTodo) {
-			throw new Error(`Created todo ${todoUid} not found in list-todos`);
+			throw new Error(`Created todo ${todoUid} not found in list_todos`);
 		}
 		if (foundTodo.summary !== todoSummary) {
 			throw new Error(
 				`Todo summary mismatch: ${foundTodo.summary} !== ${todoSummary}`
 			);
 		}
-		assertReminders(foundTodo.reminders, [reminderAt], "after create-todo");
+		assertReminders(foundTodo.reminders, [reminderAt], "after create_todo");
 		log("listed todo", { status: foundTodo.status, uid: foundTodo.uid });
 
 		unwrapText(
 			await client.callTool({
 				arguments: { calendarUrl: todoCalendarUrl, uid: todoUid },
-				name: "complete-todo",
+				name: "complete_todo",
 			})
 		);
 		const completed = JSON.parse(
 			unwrapText(
 				await client.callTool({
 					arguments: { calendarUrl: todoCalendarUrl, status: "COMPLETED" },
-					name: "list-todos",
+					name: "list_todos",
 				})
 			)
 		) as { todos: Array<{ uid: string; status: string }> };
@@ -379,7 +358,7 @@ async function smokeTodos(client: Client, calendars: ListedCalendar[]) {
 				(t) => t.uid === todoUid && t.status === "COMPLETED"
 			)
 		) {
-			throw new Error(`Todo ${todoUid} not COMPLETED after complete-todo`);
+			throw new Error(`Todo ${todoUid} not COMPLETED after complete_todo`);
 		}
 		log("completed todo", todoUid);
 
@@ -390,14 +369,14 @@ async function smokeTodos(client: Client, calendars: ListedCalendar[]) {
 					summary: `${todoSummary} (updated)`,
 					uid: todoUid,
 				},
-				name: "update-todo",
+				name: "update_todo",
 			})
 		);
 		log("updated todo", todoUid);
 		assertReminders(
 			await todoReminders(client, todoCalendarUrl, todoUid),
 			[reminderAt],
-			"after an update-todo that leaves reminders alone"
+			"after an update_todo that leaves reminders alone"
 		);
 
 		const movedReminderAt = new Date(
@@ -410,7 +389,7 @@ async function smokeTodos(client: Client, calendars: ListedCalendar[]) {
 					reminderAt: movedReminderAt,
 					uid: todoUid,
 				},
-				name: "update-todo",
+				name: "update_todo",
 			})
 		);
 		assertReminders(
@@ -427,7 +406,7 @@ async function smokeTodos(client: Client, calendars: ListedCalendar[]) {
 					reminderAt: null,
 					uid: todoUid,
 				},
-				name: "update-todo",
+				name: "update_todo",
 			})
 		);
 		assertReminders(
@@ -440,14 +419,14 @@ async function smokeTodos(client: Client, calendars: ListedCalendar[]) {
 		unwrapText(
 			await client.callTool({
 				arguments: { calendarUrl: todoCalendarUrl, uid: todoUid },
-				name: "delete-todo",
+				name: "delete_todo",
 			})
 		);
 		const afterTodos = JSON.parse(
 			unwrapText(
 				await client.callTool({
 					arguments: { calendarUrl: todoCalendarUrl, status: "ALL" },
-					name: "list-todos",
+					name: "list_todos",
 				})
 			)
 		) as { todos: Array<{ uid: string }> };
@@ -554,16 +533,16 @@ async function runSmoke(client: Client) {
 	const toolNames = tools.map((t) => t.name).sort();
 	log("tools registered", toolNames);
 	const expectedTools = [
-		"create-event",
-		"delete-event",
-		"list-calendars",
-		"list-events",
-		"update-event",
-		"create-todo",
-		"list-todos",
-		"update-todo",
-		"complete-todo",
-		"delete-todo",
+		"create_event",
+		"delete_event",
+		"list_calendars",
+		"list_events",
+		"update_event",
+		"create_todo",
+		"list_todos",
+		"update_todo",
+		"complete_todo",
+		"delete_todo",
 	];
 	for (const name of expectedTools) {
 		if (!toolNames.includes(name)) {
@@ -572,7 +551,7 @@ async function runSmoke(client: Client) {
 	}
 
 	const calendarsRaw = unwrapText(
-		await client.callTool({ arguments: {}, name: "list-calendars" })
+		await client.callTool({ arguments: {}, name: "list_calendars" })
 	);
 	const calendars = JSON.parse(calendarsRaw) as ListedCalendar[];
 	if (calendars.length === 0) {
@@ -586,7 +565,7 @@ async function runSmoke(client: Client) {
 	// differ from CALDAV_BASE_URL when the calendar home lives on another host.
 	if (!ABSOLUTE_URL.test(calendarUrl)) {
 		throw new Error(
-			`list-calendars returned ${calendarUrl}, expected an absolute URL`
+			`list_calendars returned ${calendarUrl}, expected an absolute URL`
 		);
 	}
 	const calendarPath = new URL(calendarUrl).pathname;
@@ -603,7 +582,7 @@ async function runSmoke(client: Client) {
 				start: start.toISOString(),
 				summary,
 			},
-			name: "create-event",
+			name: "create_event",
 		})
 	);
 	log("created event", uid);
@@ -616,13 +595,13 @@ async function runSmoke(client: Client) {
 					end: new Date(end.getTime() + 60_000).toISOString(),
 					start: new Date(start.getTime() - 60_000).toISOString(),
 				},
-				name: "list-events",
+				name: "list_events",
 			})
 		)
 	) as Array<{ uid: string; summary: string }>;
 	const found = listed.find((e) => e.uid === uid);
 	if (!found) {
-		throw new Error(`Created event ${uid} not found in list-events`);
+		throw new Error(`Created event ${uid} not found in list_events`);
 	}
 	if (found.summary !== summary) {
 		throw new Error(`Summary mismatch: ${found.summary} !== ${summary}`);
@@ -633,7 +612,7 @@ async function runSmoke(client: Client) {
 	const updatedUid = unwrapText(
 		await client.callTool({
 			arguments: { calendarUrl, summary: updatedSummary, uid },
-			name: "update-event",
+			name: "update_event",
 		})
 	);
 	log("updated event", updatedUid);
@@ -641,7 +620,7 @@ async function runSmoke(client: Client) {
 	const deleted = unwrapText(
 		await client.callTool({
 			arguments: { calendarUrl, uid: updatedUid },
-			name: "delete-event",
+			name: "delete_event",
 		})
 	);
 	log("deleted event", deleted);
@@ -654,7 +633,7 @@ async function runSmoke(client: Client) {
 					end: new Date(end.getTime() + 60_000).toISOString(),
 					start: new Date(start.getTime() - 60_000).toISOString(),
 				},
-				name: "list-events",
+				name: "list_events",
 			})
 		)
 	) as Array<{ uid: string }>;
@@ -664,7 +643,7 @@ async function runSmoke(client: Client) {
 	log("verified deletion");
 
 	// Callers holding a server-relative path from before #81 must keep working.
-	// update-event goes through calendar-multiget, where the href form matters.
+	// update_event goes through calendar-multiget, where the href form matters.
 	// A path only addresses the calendar on CALDAV_BASE_URL's origin, so skip
 	// this when the calendar lives on another host.
 	if (
@@ -679,7 +658,7 @@ async function runSmoke(client: Client) {
 					start: start.toISOString(),
 					summary: `${summary} (relative path)`,
 				},
-				name: "create-event",
+				name: "create_event",
 			})
 		);
 		try {
@@ -690,14 +669,14 @@ async function runSmoke(client: Client) {
 						summary: `${summary} (relative path, updated)`,
 						uid: relativeUid,
 					},
-					name: "update-event",
+					name: "update_event",
 				})
 			);
 		} finally {
 			unwrapText(
 				await client.callTool({
 					arguments: { calendarUrl: calendarPath, uid: relativeUid },
-					name: "delete-event",
+					name: "delete_event",
 				})
 			);
 		}
@@ -724,7 +703,7 @@ async function runSmoke(client: Client) {
 				start: recurStart.toISOString(),
 				summary: `caldav-mcp smoke recur ${recurStart.toISOString()}`,
 			},
-			name: "create-event",
+			name: "create_event",
 		})
 	);
 	log("created recurring event", recurUid);
@@ -732,7 +711,7 @@ async function runSmoke(client: Client) {
 	unwrapText(
 		await client.callTool({
 			arguments: { calendarUrl, uid: recurUid },
-			name: "delete-event",
+			name: "delete_event",
 		})
 	);
 	log("deleted recurring event");
