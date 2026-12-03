@@ -149,6 +149,37 @@ const asListed = (event: Event): Occurrence => ({
 	start: event.start,
 });
 
+/** The parts that already say on which days of the year a rule falls. */
+const YEARLY_DAY_PARTS = [
+	"BYMONTH",
+	"BYMONTHDAY",
+	"BYDAY",
+	"BYYEARDAY",
+	"BYWEEKNO",
+	"BYSETPOS",
+] as const;
+
+/**
+ * ical.js 2.2.1 moves a plain yearly series that starts on 29 February to
+ * 1 March in other years, where RFC 5545 3.3.10 skips those years. Naming the
+ * month and day of DTSTART, which the RFC takes as implied, makes ical.js
+ * skip them. Fixed upstream by https://github.com/kewisch/ical.js/pull/1004,
+ * not released yet; issue #238 removes this once it is.
+ */
+function pinYearlyDate(vevent: ICAL.Component, start: ICAL.Time): void {
+	for (const property of vevent.getAllProperties("rrule")) {
+		const rule = property.getFirstValue();
+		if (
+			rule instanceof ICAL.Recur &&
+			rule.freq === "YEARLY" &&
+			YEARLY_DAY_PARTS.every((part) => rule.parts[part] === undefined)
+		) {
+			rule.parts.BYMONTH = [start.month];
+			rule.parts.BYMONTHDAY = [start.day];
+		}
+	}
+}
+
 function parseMaster(master: Event & { ics: string }): ICAL.Event | undefined {
 	try {
 		const root = new ICAL.Component(ICAL.parse(normalizeUntil(master.ics)));
@@ -159,7 +190,12 @@ function parseMaster(master: Event & { ics: string }): ICAL.Event | undefined {
 					vevent.getFirstPropertyValue("uid") === master.uid &&
 					!vevent.hasProperty("recurrence-id")
 			);
-		return component ? new ICAL.Event(component) : undefined;
+		if (!component) {
+			return undefined;
+		}
+		const series = new ICAL.Event(component);
+		pinYearlyDate(component, series.startDate);
+		return series;
 	} catch {
 		// Calendar data ts-caldav could read but ical.js cannot is listed as is.
 		return undefined;

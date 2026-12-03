@@ -235,6 +235,81 @@ describe("expandEvents", () => {
 		]);
 	});
 
+	it("skips 29 February in years without one", async () => {
+		const timed = resource([
+			"UID:leap",
+			"DTSTART:20240229T100000Z",
+			"DTEND:20240229T110000Z",
+			"RRULE:FREQ=YEARLY",
+		]);
+		expect(
+			await expand("2027-02-01T00:00:00Z", "2029-04-01T00:00:00Z", timed)
+		).toEqual(["2028-02-29T10:00:00.000Z/2028-02-29T11:00:00.000Z"]);
+		const wholeDay = resource([
+			"UID:leap-day",
+			"DTSTART;VALUE=DATE:20240229",
+			"DTEND;VALUE=DATE:20240301",
+			"RRULE:FREQ=YEARLY",
+		]);
+		expect(
+			await expand("2027-02-01T00:00:00Z", "2029-04-01T00:00:00Z", wholeDay)
+		).toEqual(["2028-02-28T23:00:00.000Z/2028-02-29T23:00:00.000Z"]);
+	});
+
+	it("counts only real 29 Februaries towards COUNT", async () => {
+		expect(
+			await expand(
+				"2024-01-01T00:00:00Z",
+				"2034-01-01T00:00:00Z",
+				resource([
+					"UID:leap-count",
+					"DTSTART:20240229T100000Z",
+					"DTEND:20240229T110000Z",
+					"RRULE:FREQ=YEARLY;COUNT=2",
+				])
+			)
+		).toEqual([
+			"2024-02-29T10:00:00.000Z/2024-02-29T11:00:00.000Z",
+			"2028-02-29T10:00:00.000Z/2028-02-29T11:00:00.000Z",
+		]);
+	});
+
+	it("keeps the days of a yearly series that starts on any other day", async () => {
+		const window = ["2026-01-01T00:00:00Z", "2029-01-01T00:00:00Z"] as const;
+		// Wall clock in Berlin: 15 March stays 15 March across the years.
+		expect(
+			await expand(
+				...window,
+				resource([
+					"UID:yearly",
+					"DTSTART;TZID=Europe/Berlin:20250315T090000",
+					"DTEND;TZID=Europe/Berlin:20250315T100000",
+					"RRULE:FREQ=YEARLY",
+				])
+			)
+		).toEqual([
+			"2026-03-15T08:00:00.000Z/2026-03-15T09:00:00.000Z",
+			"2027-03-15T08:00:00.000Z/2027-03-15T09:00:00.000Z",
+			"2028-03-15T08:00:00.000Z/2028-03-15T09:00:00.000Z",
+		]);
+		// Parts of its own: the last Sunday of March, as a time zone rule has.
+		expect(
+			await expand(
+				...window,
+				resource([
+					"UID:yearly-byday",
+					"DTSTART:20250330T010000Z",
+					"DTEND:20250330T020000Z",
+					"RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+				])
+			)
+		).toEqual([
+			"2026-03-29T01:00:00.000Z/2026-03-29T02:00:00.000Z",
+			"2027-03-28T01:00:00.000Z/2027-03-28T02:00:00.000Z",
+			"2028-03-26T01:00:00.000Z/2028-03-26T02:00:00.000Z",
+		]);
+	});
+
 	it("lists an RDATE inside the window of an event that began before it", async () => {
 		expect(
 			await expand(
