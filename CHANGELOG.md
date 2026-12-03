@@ -1,3 +1,9 @@
+## [2.0.2](https://github.com/langmail/caldav-mcp/compare/v2.0.1...v2.0.2) (2026-12-03)
+
+### Bug Fixes
+
+* list a yearly 29 February event only in leap years ([#240](https://github.com/langmail/caldav-mcp/issues/240)) ([90a2109](https://github.com/langmail/caldav-mcp/commit/90a2109c23e7e24bf8d27e9ae8f17cc963b43425)), closes [kewisch/ical.js#1004](https://github.com/kewisch/ical.js/issues/1004) [#238](https://github.com/langmail/caldav-mcp/issues/238) [#231](https://github.com/langmail/caldav-mcp/issues/231)
+
 ## [2.0.1](https://github.com/langmail/caldav-mcp/compare/v2.0.0...v2.0.1) (2026-12-02)
 
 ### Bug Fixes
