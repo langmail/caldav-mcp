@@ -12,6 +12,10 @@ interface CalendarTarget {
 	client: CalDAVClient;
 }
 
+/** What every tool call answers when the server has no account configured. */
+export const NO_ACCOUNT_MESSAGE =
+	"No CalDAV account is configured. Set CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD for one account, or list several in CALDAV_ACCOUNTS with CALDAV_<NAME>_BASE_URL, CALDAV_<NAME>_USERNAME and CALDAV_<NAME>_PASSWORD each, then restart the server.";
+
 /** Compares calendar URLs with or without a trailing slash. */
 function sameCalendar(url: string): string {
 	return url.endsWith("/") ? url.slice(0, -1) : url;
@@ -44,6 +48,7 @@ export class Accounts {
 	 * unreachable account doesn't hide the others; all of them failing throws.
 	 */
 	async listCalendars() {
+		this.#assertConfigured();
 		const results = await Promise.allSettled(
 			this.#accounts.map(async (account) => {
 				const calendars = (await account.client.getCalendars()).map(
@@ -86,6 +91,7 @@ export class Accounts {
 	}
 
 	async forCalendar(calendarUrl: string): Promise<CalendarTarget> {
+		this.#assertConfigured();
 		const [only] = this.#accounts;
 		if (this.#accounts.length === 1 && only) {
 			return {
@@ -106,6 +112,12 @@ export class Accounts {
 			calendarUrl: calendarPath(calendarUrl, account.client),
 			client: account.client,
 		};
+	}
+
+	#assertConfigured() {
+		if (this.#accounts.length === 0) {
+			throw new Error(NO_ACCOUNT_MESSAGE);
+		}
 	}
 
 	#find(calendarUrl: string): Account | undefined {

@@ -66,6 +66,11 @@ async function main() {
 		return;
 	}
 
+	if (accountConfigs.length === 0) {
+		console.error(
+			"caldav-mcp: no CalDAV account is configured, so every tool call fails until you set CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD. No CalDAV server at hand? Try the hosted Langmail: https://langmail.me/?ref=caldav-mcp"
+		);
+	}
 	const accounts = new Accounts(await Promise.all(accountConfigs.map(connect)));
 
 	if (httpConfig) {

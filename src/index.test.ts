@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { Accounts } from "./accounts.js";
 
 // Mock all dependencies before any imports
 vi.mock("ts-caldav");
@@ -71,5 +72,63 @@ describe("MCP Server Console Output", () => {
 		// This test passes if the server started without errors
 		// The fact that we reached this point means the server initialized
 		expect(consoleErrorSpy).not.toHaveBeenCalled();
+	});
+});
+
+describe("Startup with no account configured", () => {
+	const errorLines: unknown[][] = [];
+	let exitSpy: ReturnType<typeof vi.spyOn>;
+	let accounts: Accounts | undefined;
+
+	beforeAll(async () => {
+		for (const variable of [
+			"CALDAV_ACCOUNTS",
+			"CALDAV_BASE_URL",
+			"CALDAV_USERNAME",
+			"CALDAV_PASSWORD",
+		]) {
+			delete process.env[variable];
+		}
+		vi.resetModules();
+		vi.spyOn(console, "error").mockImplementation((...line) => {
+			errorLines.push(line);
+		});
+		exitSpy = vi
+			.spyOn(process, "exit")
+			.mockImplementation(() => undefined as never);
+		exitSpy.mockClear();
+
+		const { CalDAVClient } = await import("ts-caldav");
+		vi.mocked(CalDAVClient.create).mockClear();
+		const { createServer } = await import("./server.js");
+		vi.mocked(createServer).mockImplementation((given) => {
+			accounts = given;
+			return {
+				connect: vi.fn().mockResolvedValue(undefined),
+			} as unknown as ReturnType<typeof createServer>;
+		});
+
+		await import("./index.js");
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	});
+
+	it("starts the server without connecting anywhere", async () => {
+		const { CalDAVClient } = await import("ts-caldav");
+		expect(exitSpy).not.toHaveBeenCalled();
+		expect(CalDAVClient.create).not.toHaveBeenCalled();
+		expect(accounts).toBeDefined();
+	});
+
+	it("prints one line saying no account is configured", () => {
+		expect(errorLines).toHaveLength(1);
+		const [line] = errorLines[0] as [string];
+		expect(line).toContain("no CalDAV account is configured");
+		expect(line).not.toContain("\n");
+	});
+
+	it("fails tool calls with what to configure", async () => {
+		await expect(accounts?.listCalendars()).rejects.toThrow(
+			"No CalDAV account is configured"
+		);
 	});
 });
