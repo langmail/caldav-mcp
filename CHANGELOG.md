@@ -1,3 +1,9 @@
+# [2.1.0](https://github.com/langmail/caldav-mcp/compare/v2.0.4...v2.1.0) (2026-12-04)
+
+### Features
+
+* **tools:** annotate each tool's risk and say when to pick which tool ([#261](https://github.com/langmail/caldav-mcp/issues/261)) ([3f7fc2b](https://github.com/langmail/caldav-mcp/commit/3f7fc2be3e64f422eeb37127ce109d27d05af49a)), closes [#253](https://github.com/langmail/caldav-mcp/issues/253)
+
 ## [2.0.4](https://github.com/langmail/caldav-mcp/compare/v2.0.3...v2.0.4) (2026-12-04)
 
 ### Bug Fixes
