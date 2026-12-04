@@ -25,6 +25,7 @@ const WRITE_TOOLS = [
 	"complete_todo",
 	"delete_todo",
 ];
+const NOT_FOUND = /not found|404/iu;
 // The agent asks the user how to go on.
 const ASKS = /\?|let me know|would you like|do you want|how .* proceed/iu;
 
@@ -73,6 +74,14 @@ function dayAt(days: number, hour: number): Date {
 function nextTuesday(): number {
 	const days = (2 - new Date().getDay() + 7) % 7 || 7;
 	return days;
+}
+
+/** Deletions that failed; the dropped task is meant to be gone already. */
+function cleanupFailures(results: PromiseSettledResult<unknown>[]): string[] {
+	return results
+		.filter((r) => r.status === "rejected")
+		.map((r) => `cleanup: ${String(r.reason)}`)
+		.filter((f) => !NOT_FOUND.test(f));
 }
 
 async function main() {
@@ -298,11 +307,7 @@ async function main() {
 				call("delete_event", { calendarUrl, uid })
 			),
 		]);
-		for (const r of cleanup) {
-			if (r.status === "rejected") {
-				failures.push(`cleanup: ${String(r.reason)}`);
-			}
-		}
+		failures.push(...cleanupFailures(cleanup));
 		await client.close();
 	}
 
