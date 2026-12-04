@@ -1,3 +1,9 @@
+## [2.0.4](https://github.com/langmail/caldav-mcp/compare/v2.0.3...v2.0.4) (2026-12-04)
+
+### Bug Fixes
+
+* **metadata:** lead the description with "CalDAV MCP server:" and link the homepage ([#258](https://github.com/langmail/caldav-mcp/issues/258)) ([9222755](https://github.com/langmail/caldav-mcp/commit/9222755a99f926e732e18197580015e1a73721cb)), closes [#252](https://github.com/langmail/caldav-mcp/issues/252)
+
 ## [2.0.3](https://github.com/langmail/caldav-mcp/compare/v2.0.2...v2.0.3) (2026-12-04)
 
 ### Bug Fixes
