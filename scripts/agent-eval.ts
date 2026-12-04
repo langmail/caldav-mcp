@@ -11,6 +11,8 @@ interface Call {
 }
 
 export interface Turn {
+	/** The agent's final answer. */
+	answer?: string;
 	calls: Call[];
 	error?: string;
 }
@@ -25,10 +27,15 @@ function resultText(content: unknown): string {
 function parseStream(out: string): Turn {
 	const calls = new Map<string, Call>();
 	let failure: string | undefined;
+	let answer: string | undefined;
 	for (const line of out.split("\n").filter((l) => l.trim())) {
 		const msg = JSON.parse(line);
-		if (msg.type === "result" && msg.is_error) {
-			failure = String(msg.result);
+		if (msg.type === "result") {
+			if (msg.is_error) {
+				failure = String(msg.result);
+			} else {
+				answer = String(msg.result);
+			}
 		}
 		for (const part of msg.message?.content ?? []) {
 			if (part.type === "tool_use" && part.name.startsWith(TOOL_PREFIX)) {
@@ -44,7 +51,11 @@ function parseStream(out: string): Turn {
 			}
 		}
 	}
-	return { calls: [...calls.values()], ...(failure && { error: failure }) };
+	return {
+		calls: [...calls.values()],
+		...(answer !== undefined && { answer }),
+		...(failure && { error: failure }),
+	};
 }
 
 /** One user message; the first of a session passes `fresh`. */
