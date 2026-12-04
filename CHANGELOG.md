@@ -1,3 +1,9 @@
+## [2.0.3](https://github.com/langmail/caldav-mcp/compare/v2.0.2...v2.0.3) (2026-12-04)
+
+### Bug Fixes
+
+* **metadata:** add npm keywords and a registry title and website ([#257](https://github.com/langmail/caldav-mcp/issues/257)) ([8638017](https://github.com/langmail/caldav-mcp/commit/8638017a1e7f1381936821927431f2527929d565)), closes [#251](https://github.com/langmail/caldav-mcp/issues/251)
+
 ## [2.0.2](https://github.com/langmail/caldav-mcp/compare/v2.0.1...v2.0.2) (2026-12-03)
 
 ### Bug Fixes
