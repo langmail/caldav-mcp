@@ -12,8 +12,8 @@
 
 <p align="center">
 	<b
-		>An MCP server that gives your AI agent the events and tasks of any CalDAV
-		calendar.</b
+		>CalDAV MCP server: gives your AI agent the events and tasks of your CalDAV
+		calendars.</b
 	><br>
 	Your agent lists, creates, updates and deletes events and tasks in one CalDAV
 	account or several. It runs over stdio or Streamable HTTP and works with
