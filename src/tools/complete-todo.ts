@@ -40,11 +40,17 @@ export function registerCompleteTodo(accounts: Accounts, server: McpServer) {
 				throw new Error(`Todo not found: ${uid}`);
 			}
 
-			// RFC 5545: a COMPLETED VTODO should carry a COMPLETED timestamp.
+			// RFC 5545: a COMPLETED VTODO should carry a COMPLETED timestamp. A task
+			// already completed keeps its first completion time, as in update_todo,
+			// so a repeat call changes nothing.
+			const completed =
+				existing.status === "COMPLETED"
+					? (existing.completed ?? new Date())
+					: new Date();
 			const updated = await client.updateTodo(calendarUrl, {
 				...existing,
 				...(existing.alarms && { alarms: writableAlarms(existing.alarms) }),
-				completed: new Date(),
+				completed,
 				status: "COMPLETED",
 			});
 
