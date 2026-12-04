@@ -81,7 +81,7 @@
 
 [![caldav-mcp on Glama](https://glama.ai/mcp/servers/langmail/caldav-mcp/badge)](https://glama.ai/mcp/servers/langmail/caldav-mcp)
 
-The server runs on your machine with Node.js 18 or later: your MCP client starts it with `npx -y caldav-mcp` over stdio. Replace the three placeholders with your CalDAV server's URL, your username and an app password (see [Configuration](#configuration) for each provider's URL). The buttons install the entry with the placeholders, so edit them in the client's config afterwards.
+The server runs on your machine with Node.js 20 or later: your MCP client starts it with `npx -y caldav-mcp` over stdio. Replace the three placeholders with your CalDAV server's URL, your username and an app password (see [Configuration](#configuration) for each provider's URL). The buttons install the entry with the placeholders, so edit them in the client's config afterwards.
 
 <details>
 <summary>Claude Desktop</summary>
@@ -231,13 +231,13 @@ CALDAV_FAMILY_PASSWORD=...
 
 The server signs in with a username and password (HTTP Basic) and finds the calendars from the base URL. A URL marked _untested_ comes from the provider's documentation and hasn't been checked with caldav-mcp; [Supported providers](#supported-providers) says what has.
 
-| Provider    | `CALDAV_BASE_URL`                                 | `CALDAV_USERNAME`  | `CALDAV_PASSWORD`                                                       |
-| ----------- | ------------------------------------------------- | ------------------ | ----------------------------------------------------------------------- |
-| iCloud      | `https://caldav.icloud.com`                       | Apple ID email     | An app-specific password from account.apple.com. Events only, no tasks. |
-| Fastmail    | `https://caldav.fastmail.com` (_untested_)        | Fastmail email     | An app password with CalDAV access.                                     |
-| Nextcloud   | `https://<your-host>/remote.php/dav` (_untested_) | Nextcloud username | An app password from Settings → Security.                               |
-| mailbox.org | `https://dav.mailbox.org` (_untested_)            | mailbox.org email  | An app password where your plan offers one, else the account password.  |
-| Radicale    | `http://<your-host>:5232`                         | Radicale user      | That user's password.                                                   |
+| Provider    | `CALDAV_BASE_URL`                                 | `CALDAV_USERNAME`  | `CALDAV_PASSWORD`                                                      |
+| ----------- | ------------------------------------------------- | ------------------ | ---------------------------------------------------------------------- |
+| iCloud      | `https://caldav.icloud.com`                       | Apple ID email     | An app-specific password from account.apple.com. Tasks untested.       |
+| Fastmail    | `https://caldav.fastmail.com` (_untested_)        | Fastmail email     | An app password with CalDAV access.                                    |
+| Nextcloud   | `https://<your-host>/remote.php/dav` (_untested_) | Nextcloud username | An app password from Settings → Security.                              |
+| mailbox.org | `https://dav.mailbox.org` (_untested_)            | mailbox.org email  | An app password where your plan offers one, else the account password. |
+| Radicale    | `http://<your-host>:5232`                         | Radicale user      | That user's password.                                                  |
 
 Google Calendar's CalDAV endpoint requires OAuth 2.0, which caldav-mcp doesn't support, so Google accounts can't be used.
 
@@ -256,18 +256,18 @@ Google Calendar's CalDAV endpoint requires OAuth 2.0, which caldav-mcp doesn't s
   - When bound to loopback, only `localhost`/`127.0.0.1`/`[::1]` Host headers are accepted, which blocks DNS rebinding.
 - **Check the package.** Each npm release is published by this repository's release workflow with npm trusted publishing, so it carries a provenance attestation. After installing, `npm audit signatures` checks it.
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
+To report a vulnerability, see [SECURITY.md](https://github.com/langmail/caldav-mcp/blob/main/SECURITY.md).
 
 ## Supported providers
 
-| Provider                           | Status      | Evidence                                                                                                                                                                                                                                            |
-| ---------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Radicale                           | Tested      | CI runs the smoke tests against Radicale for every change.                                                                                                                                                                                          |
-| Nextcloud                          | Works       | Used by a reporter ([#9](https://github.com/langmail/caldav-mcp/issues/9)).                                                                                                                                                                         |
-| iCloud                             | Known issue | Events work ([#89](https://github.com/langmail/caldav-mcp/issues/89)). iCloud serves no tasks over CalDAV, so the task tools find none.                                                                                                             |
-| mailbox.org (Open-Xchange)         | Known issue | Events and tasks work ([#96](https://github.com/langmail/caldav-mcp/issues/96), [#170](https://github.com/langmail/caldav-mcp/issues/170)). `list_events` is slow for old daily series ([#233](https://github.com/langmail/caldav-mcp/issues/233)). |
-| Fastmail, Baïkal, Synology, others | Untested    | Any server that speaks CalDAV with Basic authentication should work. Tell us in an issue.                                                                                                                                                           |
-| Google Calendar                    | Unsupported | Needs OAuth 2.0.                                                                                                                                                                                                                                    |
+| Provider                           | Status      | Evidence                                                                                                                                                                                                                                        |
+| ---------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Radicale                           | Tested      | CI runs the smoke tests against Radicale for every change.                                                                                                                                                                                      |
+| Nextcloud                          | Works       | Events worked for a reporter ([#9](https://github.com/langmail/caldav-mcp/issues/9)); tasks untested.                                                                                                                                           |
+| iCloud                             | Works       | Events work ([#89](https://github.com/langmail/caldav-mcp/issues/89)); tasks untested.                                                                                                                                                          |
+| mailbox.org (Open-Xchange)         | Known issue | Events and tasks work ([#96](https://github.com/langmail/caldav-mcp/issues/96), [#76](https://github.com/langmail/caldav-mcp/pull/76)). `list_events` is slow for old daily series ([#233](https://github.com/langmail/caldav-mcp/issues/233)). |
+| Fastmail, Baïkal, Synology, others | Untested    | Any server that speaks CalDAV with Basic authentication should work. Tell us in an issue.                                                                                                                                                       |
+| Google Calendar                    | Unsupported | Needs OAuth 2.0.                                                                                                                                                                                                                                |
 
 ## Tools
 
@@ -466,7 +466,7 @@ Returns:
 Self-host it when you want everything on your own machine: it is free and MIT-licensed, your CalDAV credentials stay in your client's config, and it talks only to your CalDAV servers. You install and update it, and it covers calendars only. [Langmail](https://langmail.me/?ref=caldav-mcp) is hosted by Langmail, so there is nothing to install; see its site for what it covers and costs.
 
 **How is caldav-mcp different from other CalDAV MCP servers?**
-We haven't compared them feature by feature, so here is what this one does: events and tasks (VTODO) in one server, several CalDAV accounts at once, stdio or Streamable HTTP with a container image, recurring events expanded into their occurrences, whole-day events as plain dates, reminders on events and tasks, and organizers and attendees on events. Its tool docs below are generated from the code, and every change runs the smoke tests against a real CalDAV server.
+We haven't compared them feature by feature, so here is what this one does: events and tasks (VTODO) in one server, several CalDAV accounts at once, stdio or Streamable HTTP with a container image, recurring events expanded into their occurrences, whole-day events as plain dates, reminders on events and tasks, and organizers and attendees on events. Its [tool docs](#tools) are generated from the code, and every change runs the smoke tests against a real CalDAV server.
 
 **Does it work without an account configured?**
 No. It connects to every configured account at startup and exits when one can't be reached.
