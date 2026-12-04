@@ -13,6 +13,8 @@ interface Call {
 export interface Turn {
 	calls: Call[];
 	error?: string;
+	/** The agent's final answer. */
+	text?: string;
 }
 
 function resultText(content: unknown): string {
@@ -21,15 +23,28 @@ function resultText(content: unknown): string {
 		: String(content);
 }
 
-/** The caldav tool calls and the error, if any, in `claude -p` stream-json. */
+/** The final answer, or the error, from `claude -p`'s result message. */
+function outcome(msg: {
+	is_error?: boolean;
+	result?: unknown;
+	subtype?: string;
+	type?: string;
+}): Pick<Turn, "error" | "text"> {
+	if (msg.type !== "result") {
+		return {};
+	}
+	return msg.is_error
+		? { error: String(msg.result ?? msg.subtype ?? "unknown error") }
+		: { text: String(msg.result ?? "") };
+}
+
+/** The caldav tool calls, the answer and the error in `claude -p` stream-json. */
 function parseStream(out: string): Turn {
 	const calls = new Map<string, Call>();
-	let failure: string | undefined;
+	let end: Pick<Turn, "error" | "text"> = {};
 	for (const line of out.split("\n").filter((l) => l.trim())) {
 		const msg = JSON.parse(line);
-		if (msg.type === "result" && msg.is_error) {
-			failure = String(msg.result);
-		}
+		end = { ...end, ...outcome(msg) };
 		for (const part of msg.message?.content ?? []) {
 			if (part.type === "tool_use" && part.name.startsWith(TOOL_PREFIX)) {
 				calls.set(part.id, {
@@ -44,15 +59,23 @@ function parseStream(out: string): Turn {
 			}
 		}
 	}
-	return { calls: [...calls.values()], ...(failure && { error: failure }) };
+	return { calls: [...calls.values()], ...end };
 }
 
-/** One user message; the first of a session passes `fresh`. */
+/**
+ * One user message; the first of a session passes `fresh`. `tools.allowed`
+ * are the tools the agent may run without asking (default: every caldav
+ * tool), and `tools.disallowed` the ones it may never run, whatever the
+ * user's permission settings; a refused call is still recorded.
+ */
 export function ask(
 	prompt: string,
 	sessionId: string,
 	fresh: boolean,
-	mcpConfig: string
+	mcpConfig: string,
+	tools: { allowed: string[]; disallowed?: string[] } = {
+		allowed: [`${TOOL_PREFIX}*`],
+	}
 ): Turn {
 	try {
 		const out = execFileSync(
@@ -66,7 +89,10 @@ export function ask(
 				mcpConfig,
 				"--strict-mcp-config",
 				"--allowedTools",
-				`${TOOL_PREFIX}*`,
+				tools.allowed.join(","),
+				...(tools.disallowed
+					? ["--disallowedTools", tools.disallowed.join(",")]
+					: []),
 				"--output-format",
 				"stream-json",
 				"--verbose",

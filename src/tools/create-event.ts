@@ -6,6 +6,7 @@ import {
 	emailAddressSchema,
 	toCalAddress,
 } from "./calendar-address.js";
+import { calendarUrlSchema } from "./calendar-url-schema.js";
 import {
 	reminderBeforeSchema,
 	toAlarm,
@@ -36,10 +37,16 @@ interface CreateEventInput {
 }
 
 export const createEventDefinition = {
+	annotations: {
+		destructiveHint: false,
+		idempotentHint: false,
+		openWorldHint: true,
+		readOnlyHint: false,
+	},
 	description:
-		"Creates an event in the calendar specified by its URL. For all-day events, set `wholeDay` to true. For a single-day all-day event, use `start` and `end` datetimes on the same calendar date; they do not need to be identical timestamps.",
+		"Creates an event: something that happens at a time, such as a meeting or an appointment, in one calendar. Use it when the user wants time blocked or people invited; for a to-do, or when the user asks to be reminded to do something, use create_todo instead. Returns the new event's `uid`. For all-day events, set `wholeDay` to true. For a single-day all-day event, use `start` and `end` datetimes on the same calendar date; they do not need to be identical timestamps.",
 	inputSchema: {
-		calendarUrl: z.string(),
+		calendarUrl: calendarUrlSchema,
 		description: z.string().optional(),
 		end: eventEndSchema,
 		location: z.string().optional(),
@@ -77,6 +84,7 @@ export function registerCreateEvent(accounts: Accounts, server: McpServer) {
 		{
 			description: createEventDefinition.description,
 			inputSchema: createEventDefinition.inputSchema,
+			annotations: createEventDefinition.annotations,
 		},
 		async (args: CreateEventInput) => {
 			const {

@@ -16,6 +16,7 @@ import { updateEventDefinition } from "../src/tools/update-event.js";
 import { updateTodoDefinition } from "../src/tools/update-todo.js";
 
 interface ToolDefinition {
+	annotations: { destructiveHint: boolean; readOnlyHint: boolean };
 	description: string;
 	inputSchema: Record<string, z.ZodTypeAny>;
 	name: string;
@@ -95,9 +96,21 @@ function renderField(name: string, schema: z.ZodTypeAny, indent = ""): string {
 	return head;
 }
 
+// What the tool may do to the calendar, from the same annotations clients get.
+function riskOf({ annotations }: ToolDefinition): string {
+	if (annotations.readOnlyHint) {
+		return "Read-only.";
+	}
+	return annotations.destructiveHint
+		? "Can overwrite or delete data."
+		: "Writes: adds or changes data, never deletes it.";
+}
+
 function renderTool(tool: ToolDefinition): string {
 	const lines: string[] = [];
 	lines.push(`### ${tool.name}`);
+	lines.push("");
+	lines.push(`**${riskOf(tool)}**`);
 	lines.push("");
 	lines.push(tool.description);
 	lines.push("");

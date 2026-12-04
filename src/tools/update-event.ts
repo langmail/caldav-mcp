@@ -10,6 +10,7 @@ import {
 	readScheduling,
 	toCalAddress,
 } from "./calendar-address.js";
+import { calendarUrlSchema } from "./calendar-url-schema.js";
 import {
 	reminderBeforeSchema,
 	transparentSchema,
@@ -45,10 +46,16 @@ interface UpdateEventInput {
 }
 
 export const updateEventDefinition = {
+	annotations: {
+		destructiveHint: true,
+		idempotentHint: true,
+		openWorldHint: true,
+		readOnlyHint: false,
+	},
 	description:
-		"Updates an existing event in the calendar specified by its URL. Only provided fields are changed. For a one-day full-day event, set `wholeDay` to true and set `start` and `end` to the same calendar day. Any update of an event with attendees rewrites them as bare addresses, dropping their names and replies (accepted/declined). For a recurring event (`recurring: true` in list_events) the uid names the whole series: the change applies to every occurrence, and a new `start` or `end` moves the series' first occurrence, so passing one occurrence's dates from list_events drops every earlier occurrence.",
+		"Changes an existing event; only the fields provided change. Use it to rename, move or edit an event found with list_events. For a recurring event (`recurring: true` in list_events) the uid names the whole series and no tool changes or removes a single occurrence, so when the user asks for one, tell them so and ask how to go on instead of acting on the series. To remove an event use delete_event, and for tasks use update_todo. Returns the event's `uid`. For a one-day full-day event, set `wholeDay` to true and set `start` and `end` to the same calendar day. Any update of an event with attendees rewrites them as bare addresses, dropping their names and replies (accepted/declined). A change to a series applies to every occurrence, and a new `start` or `end` moves the series' first occurrence, so passing one occurrence's dates from list_events drops every earlier occurrence.",
 	inputSchema: {
-		calendarUrl: z.string(),
+		calendarUrl: calendarUrlSchema,
 		description: z.string().optional(),
 		end: eventEndSchema.optional(),
 		location: z.string().optional(),
@@ -165,6 +172,7 @@ export function registerUpdateEvent(accounts: Accounts, server: McpServer) {
 		{
 			description: updateEventDefinition.description,
 			inputSchema: updateEventDefinition.inputSchema,
+			annotations: updateEventDefinition.annotations,
 		},
 		async (args: UpdateEventInput) => {
 			const {

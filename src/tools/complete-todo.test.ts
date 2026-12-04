@@ -62,6 +62,68 @@ describe("registerCompleteTodo", () => {
 		expect(passed.summary).toBe("Finish report");
 	});
 
+	it("keeps the first completion time when the task is already completed", async () => {
+		const firstCompleted = new Date("2026-01-02T03:04:05Z");
+		const mockClient = {
+			getTodosByHref: vi
+				.fn()
+				.mockResolvedValue([
+					{ ...existingTodo, completed: firstCompleted, status: "COMPLETED" },
+				]),
+			updateTodo: vi.fn().mockResolvedValue({
+				etag: '"new"',
+				href: existingTodo.href,
+				newCtag: "",
+				uid: "todo-123",
+			}),
+		};
+		const { server, getHandler } = makeServer();
+		registerCompleteTodo(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await handler({ calendarUrl: "/f/tasks/", uid: "todo-123" });
+
+		const passed = mockClient.updateTodo.mock.calls[0]?.[1];
+		expect(passed.status).toBe("COMPLETED");
+		expect(passed.completed).toEqual(firstCompleted);
+	});
+
+	it("records a new completion time for a reopened task", async () => {
+		const stale = new Date("2026-01-02T03:04:05Z");
+		const mockClient = {
+			getTodosByHref: vi
+				.fn()
+				.mockResolvedValue([{ ...existingTodo, completed: stale }]),
+			updateTodo: vi.fn().mockResolvedValue({
+				etag: '"new"',
+				href: existingTodo.href,
+				newCtag: "",
+				uid: "todo-123",
+			}),
+		};
+		const { server, getHandler } = makeServer();
+		registerCompleteTodo(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await handler({ calendarUrl: "/f/tasks/", uid: "todo-123" });
+
+		const passed = mockClient.updateTodo.mock.calls[0]?.[1];
+		expect(passed.completed).not.toEqual(stale);
+		expect(passed.completed).toBeInstanceOf(Date);
+	});
+
 	it("throws when the todo is not found", async () => {
 		const mockClient = {
 			getTodosByHref: vi.fn().mockResolvedValue([]),

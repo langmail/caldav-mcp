@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
+import { calendarUrlSchema } from "./calendar-url-schema.js";
 import { isoDateTime } from "./iso-datetime.js";
 import { reminderAlarm } from "./reminder.js";
 import type { TodoStatus } from "./todo-status.js";
@@ -18,10 +19,16 @@ interface CreateTodoInput {
 }
 
 export const createTodoDefinition = {
+	annotations: {
+		destructiveHint: false,
+		idempotentHint: false,
+		openWorldHint: false,
+		readOnlyHint: false,
+	},
 	description:
-		'Creates a task (VTODO) in the calendar specified by its URL. Only `summary` is required; a task may have no dates. Use `due` for a deadline and `start` for when work should begin. Use `reminderAt` when the user wants to be reminded ("remind me tomorrow at 9"); a task without it gets no reminder.',
+		'Creates a task (VTODO) in one calendar. Use it for something to do, with or without a deadline, and whenever the user asks to be reminded to do something ("remind me to call the plumber on Friday at 9"); for a meeting or appointment that blocks time use create_event instead. Returns the new task\'s `uid`. Only `summary` is required; a task may have no dates. Use `due` for a deadline and `start` for when work should begin. Use `reminderAt` when the user wants to be reminded ("remind me tomorrow at 9"); a task without it gets no reminder.',
 	inputSchema: {
-		calendarUrl: z.string(),
+		calendarUrl: calendarUrlSchema,
 		description: z.string().optional(),
 		due: isoDateTime("Due datetime").optional(),
 		location: z.string().optional(),
@@ -44,6 +51,7 @@ export function registerCreateTodo(accounts: Accounts, server: McpServer) {
 		{
 			description: createTodoDefinition.description,
 			inputSchema: createTodoDefinition.inputSchema,
+			annotations: createTodoDefinition.annotations,
 		},
 		async (args: CreateTodoInput) => {
 			const { summary, due, start, description, location, reminderAt, status } =

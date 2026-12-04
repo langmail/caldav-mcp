@@ -3,6 +3,7 @@ import { CalDAVError } from "ts-caldav";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
+import { calendarUrlSchema } from "./calendar-url-schema.js";
 
 interface DeleteTodoInput {
 	calendarUrl: string;
@@ -10,9 +11,16 @@ interface DeleteTodoInput {
 }
 
 export const deleteTodoDefinition = {
-	description: "Deletes a task (VTODO) in the calendar specified by its URL",
+	annotations: {
+		destructiveHint: true,
+		idempotentHint: true,
+		openWorldHint: false,
+		readOnlyHint: false,
+	},
+	description:
+		"Deletes a task (VTODO) from its calendar. Use it only when the user no longer wants the task at all; when they finished it use complete_todo instead, which keeps it as done, and to change it use update_todo. Returns a confirmation text.",
 	inputSchema: {
-		calendarUrl: z.string(),
+		calendarUrl: calendarUrlSchema,
 		uid: z
 			.string()
 			.describe("Unique identifier of the todo to delete (from list_todos)"),
@@ -27,6 +35,7 @@ export function registerDeleteTodo(accounts: Accounts, server: McpServer) {
 		{
 			description: deleteTodoDefinition.description,
 			inputSchema: deleteTodoDefinition.inputSchema,
+			annotations: deleteTodoDefinition.annotations,
 		},
 		async (args: DeleteTodoInput) => {
 			const { uid } = args;
