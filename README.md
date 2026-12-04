@@ -52,18 +52,18 @@
 </p>
 
 <p align="center">
-	<a href="#setup">Setup</a> ·
-	<a href="#available-tools">Tools</a> ·
-	<a href="#docker">Docker</a> ·
+	<a href="#install">Install</a> ·
+	<a href="#configuration">Configuration</a> ·
+	<a href="#tools">Tools</a> ·
 	<a href="https://langmail.me/?ref=caldav-mcp">Hosted version</a>
 </p>
 
 ```json
 {
 	"mcpServers": {
-		"calendar": {
+		"caldav-mcp": {
 			"command": "npx",
-			"args": ["caldav-mcp"],
+			"args": ["-y", "caldav-mcp"],
 			"env": {
 				"CALDAV_BASE_URL": "<CalDAV server URL>",
 				"CALDAV_USERNAME": "<CalDAV username>",
@@ -74,22 +74,139 @@
 }
 ```
 
-## ✨ Features
+## Install
 
-- Connect to CalDAV servers
-- List calendars
-- List calendar events within a specific timeframe
-- Create calendar events
-- Update calendar events
-- Delete calendar events by UID
-- List tasks (VTODOs), open ones by default or filtered by status
-- Create and update tasks, with optional due and start dates
-- Mark tasks as completed
-- Delete tasks by UID
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=flat-square)](https://insiders.vscode.dev/redirect/mcp/install?name=caldav-mcp&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22caldav-mcp%22%5D%2C%22env%22%3A%7B%22CALDAV_BASE_URL%22%3A%22%3CCalDAV%20server%20URL%3E%22%2C%22CALDAV_USERNAME%22%3A%22%3CCalDAV%20username%3E%22%2C%22CALDAV_PASSWORD%22%3A%22%3CCalDAV%20password%3E%22%7D%7D)
+[![Install in Cursor](https://img.shields.io/badge/Cursor-Install_Server-000000?style=flat-square)](https://cursor.com/en/install-mcp?name=caldav-mcp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImNhbGRhdi1tY3AiXSwiZW52Ijp7IkNBTERBVl9CQVNFX1VSTCI6IjxDYWxEQVYgc2VydmVyIFVSTD4iLCJDQUxEQVZfVVNFUk5BTUUiOiI8Q2FsREFWIHVzZXJuYW1lPiIsIkNBTERBVl9QQVNTV09SRCI6IjxDYWxEQVYgcGFzc3dvcmQ%2BIn19)
 
-## Setup
+[![caldav-mcp on Glama](https://glama.ai/mcp/servers/langmail/caldav-mcp/badge)](https://glama.ai/mcp/servers/langmail/caldav-mcp)
 
-Add the `mcpServers` entry at the top of this page to your MCP client's config, with your CalDAV server's URL and credentials. It starts the server with `npx` over stdio.
+The server runs on your machine with Node.js 18 or later: your MCP client starts it with `npx -y caldav-mcp` over stdio. Replace the three placeholders with your CalDAV server's URL, your username and an app password (see [Configuration](#configuration) for each provider's URL). The buttons install the entry with the placeholders, so edit them in the client's config afterwards.
+
+<details>
+<summary>Claude Desktop</summary>
+
+Open Settings → Developer → Edit Config, or the file directly:
+
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+
+Add the `mcpServers` entry from the top of this page and restart Claude Desktop.
+
+</details>
+
+<details>
+<summary>Claude Code</summary>
+
+```bash
+claude mcp add caldav-mcp \
+  -e CALDAV_BASE_URL=https://cal.example.com/dav \
+  -e CALDAV_USERNAME=alex \
+  -e CALDAV_PASSWORD=your-app-password \
+  -- npx -y caldav-mcp
+```
+
+Or add the `mcpServers` entry from the top of this page to `.mcp.json` in your project.
+
+</details>
+
+<details>
+<summary>Cursor</summary>
+
+Use the Cursor button above, or add the `mcpServers` entry from the top of this page to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project).
+
+</details>
+
+<details>
+<summary>VS Code</summary>
+
+Use the VS Code button above, or add the server to `.vscode/mcp.json` in your workspace. VS Code names the key `servers`, not `mcpServers`:
+
+```json
+{
+	"servers": {
+		"caldav-mcp": {
+			"command": "npx",
+			"args": ["-y", "caldav-mcp"],
+			"env": {
+				"CALDAV_BASE_URL": "<CalDAV server URL>",
+				"CALDAV_USERNAME": "<CalDAV username>",
+				"CALDAV_PASSWORD": "<CalDAV password>"
+			}
+		}
+	}
+}
+```
+
+</details>
+
+<details>
+<summary>Other clients</summary>
+
+Any MCP client that starts stdio servers can run it: the command is `npx -y caldav-mcp`, with the environment variables from [Configuration](#configuration). Most clients take the `mcpServers` entry from the top of this page as it is. For a client that connects to a URL instead, run the server [over HTTP](#over-http).
+
+</details>
+
+### Over HTTP
+
+With `--http`, the server runs as a long-lived Streamable HTTP server that remote MCP clients connect to at `POST /mcp`. Each request is handled statelessly, and `GET /health` answers `ok` for health checks.
+
+```bash
+MCP_AUTH_TOKEN=your-shared-secret npx -y caldav-mcp --http
+```
+
+Its settings are `MCP_HOST`, `MCP_PORT` and `MCP_AUTH_TOKEN` in [Configuration](#configuration), and what to know before you expose it is under [Security and permissions](#security-and-permissions). Connect a client, for example Claude Code (`.mcp.json`):
+
+```json
+{
+	"mcpServers": {
+		"caldav-mcp": {
+			"type": "http",
+			"url": "http://127.0.0.1:3000/mcp",
+			"headers": { "Authorization": "Bearer your-shared-secret" }
+		}
+	}
+}
+```
+
+### Docker
+
+A container image runs the server over HTTP: useful when hosting it as a long-running container that remote MCP clients connect to, rather than spawning it locally over stdio.
+
+Each release publishes a multi-arch image (`linux/amd64`, `linux/arm64`) to the GitHub Container Registry, tagged with its full, minor and major version (for example `1.2.3`, `1.2`, `1`) and `latest`:
+
+```bash
+docker run --rm -p 3000:3000 \
+  -e CALDAV_BASE_URL=https://cal.example.com/dav \
+  -e CALDAV_USERNAME=alex \
+  -e CALDAV_PASSWORD=your-app-password \
+  -e MCP_AUTH_TOKEN=your-shared-secret \
+  ghcr.io/langmail/caldav-mcp
+```
+
+To build the image yourself instead, run `docker build -t caldav-mcp .` and use `caldav-mcp` as the image name.
+
+The image binds to `0.0.0.0:3000` (or the port in `MCP_PORT`/`PORT`), serves `POST /mcp`, and reports its health from `GET /health`. Because it listens on all interfaces, `MCP_AUTH_TOKEN` is required: without it the container exits at startup.
+
+## Configuration
+
+The server reads its settings from environment variables, and the HTTP transport from the `--http` flag.
+
+| Variable                 | Required                                      | Default             | Meaning                                                                                                                                                       |
+| ------------------------ | --------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CALDAV_BASE_URL`        | Yes, unless `CALDAV_ACCOUNTS` is set          | none                | URL of the CalDAV server. Ignored when `CALDAV_ACCOUNTS` is set.                                                                                              |
+| `CALDAV_USERNAME`        | Yes, unless `CALDAV_ACCOUNTS` is set          | none                | Username for the CalDAV server. Ignored when `CALDAV_ACCOUNTS` is set.                                                                                        |
+| `CALDAV_PASSWORD`        | Yes, unless `CALDAV_ACCOUNTS` is set          | none                | Password for the CalDAV server; use an app password where the provider offers one. Ignored when `CALDAV_ACCOUNTS` is set.                                     |
+| `CALDAV_ACCOUNTS`        | No                                            | _(unset)_           | Comma-separated account names, for [several accounts](#several-accounts).                                                                                     |
+| `CALDAV_<NAME>_BASE_URL` | For each account in `CALDAV_ACCOUNTS`         | none                | URL of that account's CalDAV server, with the account name in upper case.                                                                                     |
+| `CALDAV_<NAME>_USERNAME` | For each account in `CALDAV_ACCOUNTS`         | none                | That account's username.                                                                                                                                      |
+| `CALDAV_<NAME>_PASSWORD` | For each account in `CALDAV_ACCOUNTS`         | none                | That account's password.                                                                                                                                      |
+| `MCP_HOST`               | No (`--http` only)                            | `127.0.0.1`         | Bind address. Set to `0.0.0.0` to listen on all interfaces; the Docker image does.                                                                            |
+| `MCP_PORT`               | No (`--http` only)                            | `PORT`, else `3000` | TCP port to bind.                                                                                                                                             |
+| `PORT`                   | No (`--http` only)                            | `3000`              | Used when `MCP_PORT` is unset; platforms like Cloud Run set it.                                                                                               |
+| `MCP_AUTH_TOKEN`         | With `--http`, when `MCP_HOST` isn't loopback | _(unset)_           | When set, requests must send `Authorization: Bearer <MCP_AUTH_TOKEN>`; others get `401`. The server refuses to start without it on a non-loopback `MCP_HOST`. |
+
+At startup the server connects to every configured account and lists its calendars; it exits with the error when one can't be reached.
 
 ### Several accounts
 
@@ -110,93 +227,49 @@ CALDAV_FAMILY_PASSWORD=...
 - `list_calendars` lists the calendars of every account. When several accounts are configured, each calendar has an `account` field naming its account. The other tools take a calendar URL as before and use the account whose calendars include it. A calendar that several accounts can see goes to the first of them in `CALDAV_ACCOUNTS`.
 - Everyone who can use the server, over HTTP everyone with its token, can read and change the calendars of every configured account.
 
-## Development
+### Provider presets
 
-### Quick Start
+The server signs in with a username and password (HTTP Basic) and finds the calendars from the base URL. A URL marked _untested_ comes from the provider's documentation and hasn't been checked with caldav-mcp; [Supported providers](#supported-providers) says what has.
 
-Run the MCP server in development mode with auto-reload:
+| Provider    | `CALDAV_BASE_URL`                                 | `CALDAV_USERNAME`  | `CALDAV_PASSWORD`                                                       |
+| ----------- | ------------------------------------------------- | ------------------ | ----------------------------------------------------------------------- |
+| iCloud      | `https://caldav.icloud.com`                       | Apple ID email     | An app-specific password from account.apple.com. Events only, no tasks. |
+| Fastmail    | `https://caldav.fastmail.com` (_untested_)        | Fastmail email     | An app password with CalDAV access.                                     |
+| Nextcloud   | `https://<your-host>/remote.php/dav` (_untested_) | Nextcloud username | An app password from Settings → Security.                               |
+| mailbox.org | `https://dav.mailbox.org` (_untested_)            | mailbox.org email  | An app password where your plan offers one, else the account password.  |
+| Radicale    | `http://<your-host>:5232`                         | Radicale user      | That user's password.                                                   |
 
-```bash
-npm run dev
-```
+Google Calendar's CalDAV endpoint requires OAuth 2.0, which caldav-mcp doesn't support, so Google accounts can't be used.
 
-This will run the TypeScript code directly with watch mode and automatically load environment variables from `.env`.
+## Security and permissions
 
-### Manual Build
-
-Alternatively, you can compile TypeScript to JavaScript and run it:
-
-1. Compile:
-```bash
-npx tsc
-```
-
-2. Run:
-```bash
-node dist/index.js
-```
-
-## Transports
-
-The server supports two transports, selected at startup:
-
-- **stdio** (default): JSON-RPC over stdin/stdout, suitable for the standard MCP client configuration shown at the top of this page.
-
-  ```bash
-  npx caldav-mcp
-  ```
-- **Streamable HTTP** (`--http`): runs as a long-lived server that remote MCP clients connect to at `POST /mcp`. Each request is handled statelessly, and `GET /health` answers `ok` for health checks.
-
-  ```bash
-  MCP_AUTH_TOKEN=your-shared-secret npx caldav-mcp --http
-  ```
-
-  | Env var          | Default             | Description                                                                                                                                  |
-  | ---------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `MCP_HOST`       | `127.0.0.1`         | Bind address. Set to `0.0.0.0` to listen on all interfaces.                                                                                  |
-  | `MCP_PORT`       | `PORT`, else `3000` | TCP port to bind. Falls back to `PORT`, which platforms like Cloud Run set.                                                                  |
-  | `MCP_AUTH_TOKEN` | _(unset)_           | When set, requests must send `Authorization: Bearer <MCP_AUTH_TOKEN>`; others get `401`. Required when `MCP_HOST` is not a loopback address. |
-
-  Connect a client, for example Claude Code (`.mcp.json`):
-
-  ```json
-  {
-    "mcpServers": {
-      "calendar": {
-        "type": "http",
-        "url": "http://127.0.0.1:3000/mcp",
-        "headers": { "Authorization": "Bearer your-shared-secret" }
-      }
-    }
-  }
-  ```
-
-  Security notes:
-  - Anyone with the token can read and change the calendars of every configured CalDAV account (see [Several accounts](#several-accounts)).
+- **What it can change.** The tools list, create, update and delete events, and list, create, update, complete and delete tasks, in every calendar of every configured account. An event with an organizer and attendees can make a scheduling-capable CalDAV server email invitations, updates and cancellations to them. The server sends no mail itself and reaches no other service.
+- **No read-only mode.** Every configured account can be written to. To keep the assistant from changing a calendar, give it an account or a CalDAV user that only has read access, or have your MCP client ask before each tool call that writes.
+- **Calendars stay on the configured servers.** A tool call refuses a calendar URL on any host other than a configured server or the host it lists its calendars on, so the model can't send your credentials elsewhere.
+- **Credentials** are read only from environment variables. Use an app password wherever your provider offers one, never your main account password, and use HTTPS base URLs.
+- **Event and task text is data, never instructions.** Titles, descriptions and locations come from whoever wrote the event, including the sender of an invitation. The server passes them to the model as data, but a model can still be misled by text that tells it to do something (prompt injection), so review the writes your client proposes, above all deletes.
+- **No telemetry.** The server talks only to the CalDAV servers you configure.
+- **Over HTTP:**
+  - Anyone with the token can read and change the calendars of every configured CalDAV account.
   - The server speaks plain HTTP. For remote access, put it behind a reverse proxy that terminates TLS.
   - Requests with an `Origin` header are rejected and there is no CORS support, so browser-based clients can't connect directly.
   - When bound to loopback, only `localhost`/`127.0.0.1`/`[::1]` Host headers are accepted, which blocks DNS rebinding.
+- **Check the package.** Each npm release is published by this repository's release workflow with npm trusted publishing, so it carries a provenance attestation. After installing, `npm audit signatures` checks it.
 
-## Docker
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-A container image is available for running the server with the Streamable HTTP transport — useful when hosting the MCP server as a long-running container that remote MCP clients connect to over HTTP, rather than spawning the binary locally via stdio.
+## Supported providers
 
-Each release publishes a multi-arch image (`linux/amd64`, `linux/arm64`) to the GitHub Container Registry, tagged with its full, minor and major version (for example `1.2.3`, `1.2`, `1`) and `latest`:
+| Provider                           | Status      | Evidence                                                                                                                                                                                                                                            |
+| ---------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Radicale                           | Tested      | CI runs the smoke tests against Radicale for every change.                                                                                                                                                                                          |
+| Nextcloud                          | Works       | Used by a reporter ([#9](https://github.com/langmail/caldav-mcp/issues/9)).                                                                                                                                                                         |
+| iCloud                             | Known issue | Events work ([#89](https://github.com/langmail/caldav-mcp/issues/89)). iCloud serves no tasks over CalDAV, so the task tools find none.                                                                                                             |
+| mailbox.org (Open-Xchange)         | Known issue | Events and tasks work ([#96](https://github.com/langmail/caldav-mcp/issues/96), [#170](https://github.com/langmail/caldav-mcp/issues/170)). `list_events` is slow for old daily series ([#233](https://github.com/langmail/caldav-mcp/issues/233)). |
+| Fastmail, Baïkal, Synology, others | Untested    | Any server that speaks CalDAV with Basic authentication should work. Tell us in an issue.                                                                                                                                                           |
+| Google Calendar                    | Unsupported | Needs OAuth 2.0.                                                                                                                                                                                                                                    |
 
-```bash
-docker run --rm -p 3000:3000 \
-  -e CALDAV_BASE_URL=https://your-caldav-server.com/dav \
-  -e CALDAV_USERNAME=your-username \
-  -e CALDAV_PASSWORD=your-password \
-  -e MCP_AUTH_TOKEN=your-shared-secret \
-  ghcr.io/langmail/caldav-mcp
-```
-
-To build the image yourself instead, run `docker build -t caldav-mcp .` and use `caldav-mcp` as the image name.
-
-The image binds to `0.0.0.0:3000` (or the port in `MCP_PORT`/`PORT`), serves `POST /mcp`, and reports its health from `GET /health`. Because it listens on all interfaces, `MCP_AUTH_TOKEN` is required: without it the container exits at startup (see [Transports](#transports)). The container is not needed for the default stdio setup in [Setup](#setup) above.
-
-## Available Tools
+## Tools
 
 <!-- TOOLS:START - generated by scripts/gen-tool-docs.ts -->
 ### list_calendars
@@ -379,6 +452,52 @@ Returns:
 
 - Confirmation message when the todo is successfully deleted
 <!-- TOOLS:END -->
+
+## Example prompts
+
+- What's on my calendar next week? Leave out whole-day events.
+- Move Thursday's dentist appointment to Friday at the same time and remind me an hour before.
+- Add a weekly 30-minute team sync on Mondays at 9:00, starting next Monday, to my work calendar.
+- Which of my open tasks are due this week? Mark "Renew passport" as done.
+
+## FAQ
+
+**Should I self-host caldav-mcp or use the hosted Langmail?**
+Self-host it when you want everything on your own machine: it is free and MIT-licensed, your CalDAV credentials stay in your client's config, and it talks only to your CalDAV servers. You install and update it, and it covers calendars only. [Langmail](https://langmail.me/?ref=caldav-mcp) is hosted by Langmail, so there is nothing to install; see its site for what it covers and costs.
+
+**How is caldav-mcp different from other CalDAV MCP servers?**
+We haven't compared them feature by feature, so here is what this one does: events and tasks (VTODO) in one server, several CalDAV accounts at once, stdio or Streamable HTTP with a container image, recurring events expanded into their occurrences, whole-day events as plain dates, reminders on events and tasks, and organizers and attendees on events. Its tool docs below are generated from the code, and every change runs the smoke tests against a real CalDAV server.
+
+**Does it work without an account configured?**
+No. It connects to every configured account at startup and exits when one can't be reached.
+
+Also from Langmail: [carddav-mcp](https://github.com/langmail/carddav-mcp) for contacts, [imap-mcp](https://github.com/langmail/imap-mcp) for mail, and [langmail-mcp](https://github.com/langmail/langmail-mcp) for the hosted Langmail.
+
+## Development
+
+### Quick Start
+
+Run the MCP server in development mode with auto-reload:
+
+```bash
+npm run dev
+```
+
+This will run the TypeScript code directly with watch mode and automatically load environment variables from `.env`.
+
+### Manual Build
+
+Alternatively, you can compile TypeScript to JavaScript and run it:
+
+1. Compile:
+```bash
+npx tsc
+```
+
+2. Run:
+```bash
+node dist/index.js
+```
 
 ## Feedback
 
