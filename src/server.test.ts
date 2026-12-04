@@ -51,6 +51,52 @@ describe("createServer", () => {
 		]);
 	});
 
+	// Clients ask for confirmation by these hints; the spec treats a tool
+	// without them as destructive.
+	it("annotates each tool's risk", async () => {
+		const { tools } = await mcpClient.listTools();
+		const hints = Object.fromEntries(
+			tools.map((tool) => [
+				tool.name,
+				[
+					tool.annotations?.readOnlyHint,
+					tool.annotations?.destructiveHint,
+					tool.annotations?.idempotentHint,
+					tool.annotations?.openWorldHint,
+				],
+			])
+		);
+
+		// [readOnly, destructive, idempotent, openWorld]
+		expect(hints).toEqual({
+			complete_todo: [false, false, true, false],
+			create_event: [false, false, false, true],
+			create_todo: [false, false, false, false],
+			delete_event: [false, true, true, true],
+			delete_todo: [false, true, true, false],
+			list_calendars: [true, false, true, false],
+			list_events: [true, false, true, false],
+			list_todos: [true, false, true, false],
+			update_event: [false, true, true, true],
+			update_todo: [false, true, true, false],
+		});
+	});
+
+	it("describes calendarUrl wherever a tool takes it", async () => {
+		const { tools } = await mcpClient.listTools();
+		const takers = tools.filter(
+			(tool) => tool.inputSchema.properties?.calendarUrl
+		);
+
+		expect(takers).toHaveLength(9);
+		for (const tool of takers) {
+			const field = tool.inputSchema.properties?.calendarUrl as {
+				description?: string;
+			};
+			expect(field.description, tool.name).toContain("list_calendars");
+		}
+	});
+
 	// Grammar-constrained clients (llama.cpp) fail to compile the regex zod
 	// emits for `.datetime()`, see issue #171.
 	it("advertises no regex pattern in any input schema", async () => {

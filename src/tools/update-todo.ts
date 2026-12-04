@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
+import { calendarUrlSchema } from "./calendar-url-schema.js";
 import { isoDateTime } from "./iso-datetime.js";
 import { updatedAlarms } from "./reminder.js";
 import type { TodoStatus } from "./todo-status.js";
@@ -26,10 +27,16 @@ const reminderAtSchema = isoDateTime(
 );
 
 export const updateTodoDefinition = {
+	annotations: {
+		destructiveHint: true,
+		idempotentHint: true,
+		openWorldHint: false,
+		readOnlyHint: false,
+	},
 	description:
-		"Updates an existing task (VTODO) in the calendar specified by its URL. Only provided fields are changed. `reminderAt` replaces the task's reminders with one at that time, `null` removes all of them, and omitting it keeps them. To mark a task done, prefer the `complete_todo` tool.",
+		"Changes an existing task (VTODO); only the fields provided change. Use it to rename or reschedule a task, set or remove its reminder, or reopen it; to mark a task done use complete_todo, and to remove it use delete_todo. Returns the task's `uid`. `reminderAt` replaces the task's reminders with one at that time, `null` removes all of them, and omitting it keeps them.",
 	inputSchema: {
-		calendarUrl: z.string(),
+		calendarUrl: calendarUrlSchema,
 		description: z.string().optional(),
 		due: isoDateTime("New due datetime").optional(),
 		location: z.string().optional(),
@@ -54,6 +61,7 @@ export function registerUpdateTodo(accounts: Accounts, server: McpServer) {
 		{
 			description: updateTodoDefinition.description,
 			inputSchema: updateTodoDefinition.inputSchema,
+			annotations: updateTodoDefinition.annotations,
 		},
 		async (args: UpdateTodoInput) => {
 			const {

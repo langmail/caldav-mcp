@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
+import { calendarUrlSchema } from "./calendar-url-schema.js";
 
 interface DeleteEventInput {
 	calendarUrl: string;
@@ -9,10 +10,16 @@ interface DeleteEventInput {
 }
 
 export const deleteEventDefinition = {
+	annotations: {
+		destructiveHint: true,
+		idempotentHint: true,
+		openWorldHint: true,
+		readOnlyHint: false,
+	},
 	description:
-		"Deletes an event in the calendar specified by its URL. For a recurring event (`recurring: true` in list_events) the uid names the whole series, so every occurrence is deleted, not only the one listed.",
+		"Deletes an event from its calendar. Use it when the user wants an event removed or cancelled. For a recurring event (`recurring: true` in list_events) the uid names the whole series, so every occurrence is deleted, not only the one listed; no tool changes or removes a single occurrence, so when the user asks for one, tell them so and ask how to go on instead of acting on the series. To change an event use update_event, and for tasks use delete_todo. Returns a confirmation text.",
 	inputSchema: {
-		calendarUrl: z.string(),
+		calendarUrl: calendarUrlSchema,
 		uid: z
 			.string()
 			.describe(
@@ -29,6 +36,7 @@ export function registerDeleteEvent(accounts: Accounts, server: McpServer) {
 		{
 			description: deleteEventDefinition.description,
 			inputSchema: deleteEventDefinition.inputSchema,
+			annotations: deleteEventDefinition.annotations,
 		},
 		async (args: DeleteEventInput) => {
 			const { uid } = args;
