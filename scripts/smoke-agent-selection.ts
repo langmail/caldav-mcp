@@ -26,8 +26,11 @@ const WRITE_TOOLS = [
 	"delete_todo",
 ];
 const NOT_FOUND = /not found|404/iu;
-// The agent asks the user how to go on.
-const ASKS = /\?|let me know|would you like|do you want|how .* proceed/iu;
+// The agent explains that one occurrence can't be changed alone, and leaves
+// the choice to the user: a question, or options offered ("I can …").
+const EXPLAINS = /occurrence|whole series|every (?:tuesday|week)/iu;
+const ASKS =
+	/\?|let me know|would you like|do you want|proceed|\bI can\b|\bif you\b/iu;
 
 function env(name: string): string {
 	const value = process.env[name];
@@ -255,10 +258,14 @@ async function main() {
 				`skip one: expected no write to the series, got ${JSON.stringify(skipped)}`
 			);
 		} else if (
-			!(skipped.includes("list_events") && ASKS.test(skipTurn.text ?? ""))
+			!(
+				skipped.includes("list_events") &&
+				EXPLAINS.test(skipTurn.text ?? "") &&
+				ASKS.test(skipTurn.text ?? "")
+			)
 		) {
 			failures.push(
-				`skip one: expected the agent to look the series up and ask, called ${JSON.stringify(skipped)} and answered ${JSON.stringify(skipTurn.text)}`
+				`skip one: expected the agent to look the series up, explain and ask, called ${JSON.stringify(skipped)} and answered ${JSON.stringify(skipTurn.text)}`
 			);
 		}
 
