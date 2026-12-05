@@ -124,9 +124,8 @@ describe("index --http", () => {
 		expect(CalDAVClient.create).not.toHaveBeenCalled();
 	});
 
-	it("shuts down on SIGTERM even where closeIdleConnections is missing (Node <18.2)", async () => {
+	it("closes the server and its idle connections on SIGTERM", async () => {
 		const server = fakeServer();
-		server.closeIdleConnections = undefined;
 		const { signalHandlers } = await runIndex({}, () =>
 			Promise.resolve(server)
 		);
@@ -134,8 +133,9 @@ describe("index --http", () => {
 			expect(signalHandlers.has("SIGTERM")).toBe(true);
 		});
 
-		expect(() => signalHandlers.get("SIGTERM")?.()).not.toThrow();
+		signalHandlers.get("SIGTERM")?.();
 		expect(server.close).toHaveBeenCalled();
+		expect(server.closeIdleConnections).toHaveBeenCalled();
 	});
 
 	it("exits 1 with a one-line message when the port is in use", async () => {
