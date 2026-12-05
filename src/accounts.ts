@@ -1,4 +1,4 @@
-import type { CalDAVClient } from "ts-caldav";
+import type { CalDAVClient, Calendar } from "ts-caldav";
 import { toAbsoluteUrl, toCalendarPath } from "./tools/caldav-href.js";
 
 interface Account {
@@ -10,6 +10,21 @@ interface Account {
 interface CalendarTarget {
 	calendarUrl: string;
 	client: CalDAVClient;
+}
+
+/**
+ * What names a calendar in a tool's output: its `url` as list_calendars
+ * returns it, its display name, and its account when there are several.
+ */
+export interface CalendarLabel {
+	account?: string | undefined;
+	calendar?: string;
+	calendarUrl: string;
+}
+
+/** A calendar to read events from, with the label its events carry. */
+interface EventCalendar extends CalendarTarget {
+	label: CalendarLabel;
 }
 
 /** Compares calendar URLs with or without a trailing slash. */
@@ -25,6 +40,16 @@ function calendarPath(url: string, client: CalDAVClient): string {
 	return toCalendarPath(url, client.baseUrl, client.calendarHome);
 }
 
+function message(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+/** A calendar that takes events, or one whose server named no components. */
+function takesEvents(calendar: Calendar): boolean {
+	const components = calendar.supportedComponents;
+	return components.length === 0 || components.includes("VEVENT");
+}
+
 /**
  * The configured CalDAV accounts. With one account every calendar URL goes to
  * its client as before. With several, a calendar URL goes to the first
@@ -32,7 +57,8 @@ function calendarPath(url: string, client: CalDAVClient): string {
  */
 export class Accounts {
 	readonly #accounts: readonly Account[];
-	readonly #known = new Map<Account, Set<string>>();
+	/** Each account's last listed calendars, absolute, by `sameCalendar` URL. */
+	readonly #known = new Map<Account, Map<string, Calendar>>();
 
 	constructor(accounts: readonly Account[]) {
 		this.#accounts = accounts;
@@ -44,45 +70,36 @@ export class Accounts {
 	 * unreachable account doesn't hide the others; all of them failing throws.
 	 */
 	async listCalendars() {
-		const results = await Promise.allSettled(
-			this.#accounts.map(async (account) => {
-				const calendars = (await account.client.getCalendars()).map(
-					(calendar) => ({
-						...calendar,
-						url: absolute(calendar.url, account.client),
-					})
-				);
-				this.#remember(
-					account,
-					calendars.map((calendar) => calendar.url)
-				);
-				return this.#accounts.length > 1
+		const { listed, failures } = await this.#listAll();
+		return {
+			calendars: listed.flatMap(({ account, calendars }) =>
+				this.#accounts.length > 1
 					? calendars.map((calendar) => ({
 							...calendar,
 							account: account.name,
 						}))
-					: calendars;
-			})
-		);
-		const calendars = results.flatMap((result) =>
-			result.status === "fulfilled" ? result.value : []
-		);
-		const failures = results.flatMap((result, i) =>
-			result.status === "rejected"
-				? [{ account: this.#accounts[i]?.name, error: result.reason }]
-				: []
-		);
-		const [first] = failures;
-		if (first && failures.length === results.length) {
-			throw first.error;
-		}
-		return {
-			calendars,
-			failures: failures.map(
-				({ account, error }) =>
-					`Could not list the calendars of account ${account}: ${error instanceof Error ? error.message : String(error)}`
+					: calendars
 			),
+			failures,
 		};
+	}
+
+	/**
+	 * Every calendar of every account that takes events, each with the label
+	 * its events carry, and the accounts that could not be listed. All
+	 * accounts failing throws.
+	 */
+	async eventCalendars() {
+		const { listed, failures } = await this.#listAll();
+		const calendars: EventCalendar[] = listed.flatMap(
+			({ account, calendars: all }) =>
+				all.filter(takesEvents).map((calendar) => ({
+					calendarUrl: calendarPath(calendar.url, account.client),
+					client: account.client,
+					label: this.#label(account, calendar),
+				}))
+		);
+		return { calendars, failures };
 	}
 
 	async forCalendar(calendarUrl: string): Promise<CalendarTarget> {
@@ -108,29 +125,96 @@ export class Accounts {
 		};
 	}
 
-	#find(calendarUrl: string): Account | undefined {
-		return this.#accounts.find((account) =>
-			this.#known
-				.get(account)
-				?.has(sameCalendar(absolute(calendarUrl, account.client)))
+	/**
+	 * The label for a calendar URL a tool was given, from the last listing or
+	 * a new one. A calendar that isn't listed, or a listing that fails, still
+	 * gets its absolute URL, so the call itself never fails here.
+	 */
+	async labelFor(calendarUrl: string): Promise<CalendarLabel> {
+		const known =
+			this.#lookup(calendarUrl) ??
+			(await this.#refresh().then(() => this.#lookup(calendarUrl)));
+		if (known) {
+			return this.#label(known.account, known.calendar);
+		}
+		const [only] = this.#accounts;
+		return {
+			calendarUrl: only ? absolute(calendarUrl, only.client) : calendarUrl,
+		};
+	}
+
+	#label(account: Account, calendar: Calendar): CalendarLabel {
+		return {
+			...(this.#accounts.length > 1 && { account: account.name }),
+			calendar: calendar.displayName,
+			calendarUrl: calendar.url,
+		};
+	}
+
+	/** Lists every account, remembering what each one returned. */
+	async #listAll() {
+		const results = await Promise.allSettled(
+			this.#accounts.map(async (account) => {
+				const calendars = (await account.client.getCalendars()).map(
+					(calendar) => ({
+						...calendar,
+						url: absolute(calendar.url, account.client),
+					})
+				);
+				this.#remember(account, calendars);
+				return { account, calendars };
+			})
 		);
+		const listed = results.flatMap((result) =>
+			result.status === "fulfilled" ? [result.value] : []
+		);
+		const failures = results.flatMap((result, i) =>
+			result.status === "rejected"
+				? [{ account: this.#accounts[i]?.name, error: result.reason }]
+				: []
+		);
+		const [first] = failures;
+		if (first && failures.length === results.length) {
+			throw first.error;
+		}
+		return {
+			failures: failures.map(
+				({ account, error }) =>
+					`Could not list the calendars of account ${account}: ${message(error)}`
+			),
+			listed,
+		};
+	}
+
+	#find(calendarUrl: string): Account | undefined {
+		return this.#lookup(calendarUrl)?.account;
+	}
+
+	#lookup(
+		calendarUrl: string
+	): { account: Account; calendar: Calendar } | undefined {
+		for (const account of this.#accounts) {
+			const calendar = this.#known
+				.get(account)
+				?.get(sameCalendar(absolute(calendarUrl, account.client)));
+			if (calendar) {
+				return { account, calendar };
+			}
+		}
 	}
 
 	/** Keeps an account's last known calendars when it doesn't answer. */
 	async #refresh() {
-		await Promise.allSettled(
-			this.#accounts.map(async (account) => {
-				const calendars = await account.client.getCalendars();
-				this.#remember(
-					account,
-					calendars.map((calendar) => absolute(calendar.url, account.client))
-				);
-			})
-		);
+		await this.#listAll().catch(() => undefined);
 	}
 
-	#remember(account: Account, urls: string[]) {
-		this.#known.set(account, new Set(urls.map(sameCalendar)));
+	#remember(account: Account, calendars: Calendar[]) {
+		this.#known.set(
+			account,
+			new Map(
+				calendars.map((calendar) => [sameCalendar(calendar.url), calendar])
+			)
+		);
 	}
 }
 
