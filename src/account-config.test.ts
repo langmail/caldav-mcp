@@ -85,4 +85,90 @@ describe("parseAccountsConfig", () => {
 			parseAccountsConfig({ CALDAV_ACCOUNTS: "personal,PERSONAL", ...personal })
 		).toThrow('account "PERSONAL" is listed twice');
 	});
+
+	it("lists calendars outside the calendar home for the plain account", () => {
+		expect(
+			parseAccountsConfig({
+				CALDAV_BASE_URL: "https://cal.example.com/dav",
+				CALDAV_CALENDAR_HOMES:
+					"/family/, https://cal.example.com/dav/family/shared/",
+				CALDAV_PASSWORD: "secret",
+				CALDAV_USERNAME: "alex",
+			})
+		).toEqual([
+			{
+				baseUrl: "https://cal.example.com/dav",
+				calendarHomes: [
+					"https://cal.example.com/family/",
+					"https://cal.example.com/dav/family/shared/",
+				],
+				password: "secret",
+				username: "alex",
+			},
+		]);
+	});
+
+	it("lists calendars outside the calendar home of a named account", () => {
+		expect(
+			parseAccountsConfig({
+				CALDAV_ACCOUNTS: "personal,family",
+				CALDAV_FAMILY_CALENDAR_HOMES: "/family/",
+				...personal,
+				...family,
+			})
+		).toEqual([
+			{
+				baseUrl: "https://cal.example.com/dav",
+				name: "personal",
+				password: "secret-1",
+				username: "alex",
+			},
+			{
+				baseUrl: "https://family.example.org/dav",
+				calendarHomes: ["https://family.example.org/family/"],
+				name: "family",
+				password: "secret-2",
+				username: "household",
+			},
+		]);
+	});
+
+	it("treats a blank CALDAV_CALENDAR_HOMES as unset", () => {
+		expect(
+			parseAccountsConfig({
+				CALDAV_BASE_URL: "https://cal.example.com/dav",
+				CALDAV_CALENDAR_HOMES: " , ",
+				CALDAV_USERNAME: "alex",
+			})
+		).toEqual([
+			{
+				baseUrl: "https://cal.example.com/dav",
+				password: "",
+				username: "alex",
+			},
+		]);
+	});
+
+	it("rejects a calendar home on another origin, naming it", () => {
+		expect(() =>
+			parseAccountsConfig({
+				CALDAV_BASE_URL: "https://cal.example.com/dav",
+				CALDAV_CALENDAR_HOMES: "https://evil.example.net/family/",
+			})
+		).toThrow(
+			'CALDAV_CALENDAR_HOMES: "https://evil.example.net/family/" is not on the account\'s server https://cal.example.com. Credentials go only to the configured CalDAV server.'
+		);
+	});
+
+	it("rejects CALDAV_CALENDAR_HOMES when CALDAV_ACCOUNTS names accounts", () => {
+		expect(() =>
+			parseAccountsConfig({
+				CALDAV_ACCOUNTS: "personal",
+				CALDAV_CALENDAR_HOMES: "/family/",
+				...personal,
+			})
+		).toThrow(
+			"CALDAV_CALENDAR_HOMES is only for the single-account setup; set CALDAV_<NAME>_CALENDAR_HOMES for each named account"
+		);
+	});
 });
