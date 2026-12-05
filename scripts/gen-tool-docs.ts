@@ -79,7 +79,7 @@ function describeType(schema: z.ZodTypeAny): string {
 
 function renderField(name: string, schema: z.ZodTypeAny, indent = ""): string {
 	const { inner, optional } = unwrapOptional(schema);
-	const description = (inner.description ?? schema.description) as
+	const description = (schema.description ?? inner.description) as
 		| string
 		| undefined;
 	const typeLabel = describeType(inner);
