@@ -83,7 +83,7 @@
 		"vitest": "^5.0.0"
 	},
 	"engines": {
-		"node": ">=18.0.0",
+		"node": ">=20",
 		"npm": ">=9.0.0"
 	},
 	"mcpName": "io.github.langmail/caldav-mcp"
