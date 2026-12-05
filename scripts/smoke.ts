@@ -446,6 +446,9 @@ const STARTUP_TIMEOUT_MS = 10_000;
 function serverEnv(): Record<string, string> {
 	return {
 		CALDAV_BASE_URL: requireEnv("CALDAV_BASE_URL"),
+		...(process.env.CALDAV_CALENDAR_HOMES && {
+			CALDAV_CALENDAR_HOMES: process.env.CALDAV_CALENDAR_HOMES,
+		}),
 		CALDAV_PASSWORD: requireEnv("CALDAV_PASSWORD"),
 		CALDAV_USERNAME: requireEnv("CALDAV_USERNAME"),
 		PATH: process.env.PATH ?? "",
