@@ -1,3 +1,5 @@
+import { redactCredentials } from "./tools/caldav-href.js";
+
 export interface AccountConfig {
 	baseUrl: string;
 	/**
@@ -29,7 +31,9 @@ function splitList(value: string | undefined): string[] {
  * Reads a `CALDAV_*_CALENDAR_HOMES` value: absolute URLs or paths on the
  * account's server. ts-caldav sends its Basic credentials to whatever host a
  * URL names, so an entry on another origin is rejected here, at the one place
- * the operator's configuration enters.
+ * the operator's configuration enters. Credentials in an entry or the base
+ * URL are dropped: the account authenticates with its own username and
+ * password, and these URLs are printed and returned by `list_calendars`.
  */
 function parseCalendarHomes(
 	variable: string,
@@ -45,7 +49,7 @@ function parseCalendarHomes(
 		base = new URL(baseUrl);
 	} catch (error) {
 		throw new Error(
-			`${variable} is set, but ${variable.replace("_CALENDAR_HOMES", "_BASE_URL")} is not an absolute URL: "${baseUrl}"`,
+			`${variable} is set, but ${variable.replace("_CALENDAR_HOMES", "_BASE_URL")} is not an absolute URL: "${redactCredentials(baseUrl)}"`,
 			{ cause: error }
 		);
 	}
@@ -54,15 +58,20 @@ function parseCalendarHomes(
 		try {
 			url = new URL(entry, base);
 		} catch (error) {
-			throw new Error(`${variable}: "${entry}" is not a URL or path`, {
-				cause: error,
-			});
+			throw new Error(
+				`${variable}: "${redactCredentials(entry)}" is not a URL or path`,
+				{ cause: error }
+			);
 		}
 		if (url.origin !== base.origin) {
 			throw new Error(
-				`${variable}: "${entry}" is not on the account's server ${base.origin}. Credentials go only to the configured CalDAV server.`
+				`${variable}: "${redactCredentials(entry)}" is not on the account's server ${base.origin}. Credentials go only to the configured CalDAV server.`
 			);
 		}
+		// Ignored rather than used, so a URL shown to an operator or the model
+		// never carries a password.
+		url.username = "";
+		url.password = "";
 		return url.toString();
 	});
 }
@@ -81,7 +90,7 @@ export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 	const names = splitList(env.CALDAV_ACCOUNTS);
 	if (names.length === 0) {
 		const account: AccountConfig = {
-			baseUrl: env.CALDAV_BASE_URL || "",
+			baseUrl: redactCredentials(env.CALDAV_BASE_URL || ""),
 			password: env.CALDAV_PASSWORD || "",
 			username: env.CALDAV_USERNAME || "",
 		};
@@ -132,6 +141,9 @@ export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 				missing.push(variable);
 			}
 		}
+		// The base URL is printed in errors and used to build every URL, so a
+		// userinfo in it is dropped like one in a calendar home.
+		account.baseUrl = redactCredentials(account.baseUrl);
 		return account;
 	});
 	if (missing.length > 0) {

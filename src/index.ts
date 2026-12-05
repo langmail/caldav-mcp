@@ -10,6 +10,7 @@ import { Accounts } from "./accounts.js";
 import type { HttpConfig } from "./http-config.js";
 import { parseHttpConfig } from "./http-config.js";
 import { createServer } from "./server.js";
+import { redactCredentials } from "./tools/caldav-href.js";
 
 function listeningUrl(server: Server): string {
 	const { address, family, port } = server.address() as AddressInfo;
@@ -71,7 +72,7 @@ async function connect({
 	for (const [i, probe] of probes.entries()) {
 		if (probe.status === "rejected") {
 			console.error(
-				`⚠️ Could not list the calendars at ${calendarHomes?.[i]}:`,
+				`⚠️ Could not list the calendars at ${redactCredentials(calendarHomes?.[i] ?? "")}:`,
 				probe.reason
 			);
 		}

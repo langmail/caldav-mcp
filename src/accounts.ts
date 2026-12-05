@@ -1,5 +1,9 @@
 import type { CalDAVClient } from "ts-caldav";
-import { toAbsoluteUrl, toCalendarPath } from "./tools/caldav-href.js";
+import {
+	redactCredentials,
+	toAbsoluteUrl,
+	toCalendarPath,
+} from "./tools/caldav-href.js";
 
 interface Account {
 	/**
@@ -112,13 +116,16 @@ export class Accounts {
 		const seen = new Set<string>();
 		listed.forEach((result, i) => {
 			const client = clients[i] as CalDAVClient;
+			// Printed to the model, so never as configured: an entry may carry
+			// a userinfo that this code did not store.
+			const home = redactCredentials(client.calendarHome ?? "");
 			if (result.status === "rejected") {
 				errors.push(result.reason);
 				const reason = messageOf(result.reason);
 				failures.push(
 					i === 0
 						? `Could not list the calendars of account ${account.name}: ${reason}`
-						: `Could not list the calendars at ${client.calendarHome}: ${reason}`
+						: `Could not list the calendars at ${home}: ${reason}`
 				);
 				return;
 			}
@@ -126,7 +133,7 @@ export class Accounts {
 			// that holds no calendars, or a collection that is not a calendar.
 			if (i > 0 && result.value.length === 0) {
 				failures.push(
-					`No calendars found at ${client.calendarHome}: a calendar home holds calendars, and a single calendar supports events or tasks.`
+					`No calendars found at ${home}: a calendar home holds calendars, and a single calendar supports events or tasks.`
 				);
 				return;
 			}

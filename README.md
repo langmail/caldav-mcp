@@ -243,7 +243,8 @@ CALDAV_CALENDAR_HOMES=/family/
 ```
 
 - An entry is a collection that holds calendars (`/family/`, listing every calendar under it) or a single calendar (`/family/A6DC4866-…/`).
-- They are read with the account's own credentials and client, so an entry whose origin differs from the account's base URL is refused at startup. With `CALDAV_ACCOUNTS`, set the per-account variable; the plain `CALDAV_CALENDAR_HOMES` is rejected there, because there is no one account to attach it to.
+- Listing uses a client per entry, built from the account's credentials. Event and task calls for a calendar an entry lists are routed through the account's primary client, with the path relative to the account's base URL. An entry whose origin differs from the base URL is refused at startup. With `CALDAV_ACCOUNTS`, set the per-account variable; the plain `CALDAV_CALENDAR_HOMES` is rejected there, because there is no one account to attach it to.
+- Credentials belong in `CALDAV_USERNAME` and `CALDAV_PASSWORD`, or `CALDAV_<NAME>_USERNAME` and `CALDAV_<NAME>_PASSWORD` with `CALDAV_ACCOUNTS`. A username or password embedded in the base URL or in an entry is ignored and removed before the URL is stored, logged or returned by `list_calendars`.
 - `list_calendars` includes them, with the display name and supported components the server reports. An entry that answers with an error, that holds no calendars, or that is not a calendar is named in `list_calendars`' second text item rather than silently dropped.
 - The setting is additive: without it, discovery and routing are exactly as before.
 
