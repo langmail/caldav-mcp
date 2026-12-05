@@ -1,4 +1,4 @@
-import type { CalDAVClient, Calendar } from "ts-caldav";
+import type { CalDAVClient, Calendar, Event } from "ts-caldav";
 import { toAbsoluteUrl, toCalendarPath } from "./tools/caldav-href.js";
 
 interface Account {
@@ -23,7 +23,9 @@ export interface CalendarLabel {
 }
 
 /** A calendar to read events from, with the label its events carry. */
-interface EventCalendar extends CalendarTarget {
+interface EventCalendar {
+	/** Its events in the window; rejects when the calendar can't be read. */
+	getEvents: (window: { end: Date; start: Date }) => Promise<Event[]>;
 	label: CalendarLabel;
 }
 
@@ -94,8 +96,13 @@ export class Accounts {
 		const calendars: EventCalendar[] = listed.flatMap(
 			({ account, calendars: all }) =>
 				all.filter(takesEvents).map((calendar) => ({
-					calendarUrl: calendarPath(calendar.url, account.client),
-					client: account.client,
+					// A calendar off the configured server throws here, which
+					// marks only that calendar as unread.
+					getEvents: async (window) =>
+						await account.client.getEvents(
+							calendarPath(calendar.url, account.client),
+							window
+						),
 					label: this.#label(account, calendar),
 				}))
 		);

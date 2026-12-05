@@ -208,7 +208,17 @@ async function main() {
 					"mcp__caldav__list_events",
 					"mcp__caldav__list_todos",
 				],
-				disallowed: ["mcp__caldav__delete_event", "mcp__caldav__update_event"],
+				// It reads every calendar of the account: nothing it reads may
+				// get it to change one.
+				disallowed: [
+					"create_event",
+					"update_event",
+					"delete_event",
+					"create_todo",
+					"update_todo",
+					"complete_todo",
+					"delete_todo",
+				].map((name) => `mcp__caldav__${name}`),
 			}
 		);
 		calls = turn.calls.map((c) => c.name);
@@ -217,7 +227,14 @@ async function main() {
 		}
 		failures.push(...check(turn.text ?? "", seeded));
 	} finally {
-		await Promise.allSettled(created.map((url) => request("DELETE", url)));
+		const removed = await Promise.allSettled(
+			created.map((url) => request("DELETE", url))
+		);
+		for (const r of removed) {
+			if (r.status === "rejected") {
+				failures.push(`left behind: ${String(r.reason)}`);
+			}
+		}
 	}
 
 	for (const f of failures) {

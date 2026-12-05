@@ -580,6 +580,60 @@ describe("registerListEvents names each event's calendar", () => {
 		);
 	});
 
+	it("names its account when several are configured and a calendarUrl is given", async () => {
+		const personal = client("https://cal.example.com", [], {});
+		const family = client(
+			"https://family.example.org",
+			[calendar("/dav/school/", "School")],
+			{ "/dav/school/": [event("exam", "2026-03-02T09:00:00Z")] }
+		);
+		const list = handler(
+			new Accounts([
+				{ client: personal as unknown as CalDAVClient, name: "personal" },
+				{ client: family as unknown as CalDAVClient, name: "family" },
+			])
+		);
+
+		const result = await list({
+			...window,
+			calendarUrl: "https://family.example.org/dav/school/",
+		});
+
+		expect(JSON.parse(result.content[0].text)).toEqual([
+			expect.objectContaining({
+				account: "family",
+				calendar: "School",
+				calendarUrl: "https://family.example.org/dav/school/",
+				uid: "exam",
+			}),
+		]);
+	});
+
+	it("names an account that could not be listed and still returns the others", async () => {
+		const personal = client("https://cal.example.com", [], {});
+		personal.getCalendars.mockRejectedValue(new Error("401 Unauthorized"));
+		const family = client(
+			"https://family.example.org",
+			[calendar("/dav/school/", "School")],
+			{ "/dav/school/": [event("exam", "2026-03-02T09:00:00Z")] }
+		);
+		const list = handler(
+			new Accounts([
+				{ client: personal as unknown as CalDAVClient, name: "personal" },
+				{ client: family as unknown as CalDAVClient, name: "family" },
+			])
+		);
+
+		const result = await list(window);
+
+		expect(JSON.parse(result.content[0].text)).toEqual([
+			expect.objectContaining({ account: "family", uid: "exam" }),
+		]);
+		expect(result.content[1]?.text).toBe(
+			"Could not list the calendars of account personal: 401 Unauthorized"
+		);
+	});
+
 	it("names a calendar that could not be read and still returns the others", async () => {
 		const only = client(
 			"https://cal.example.com",
