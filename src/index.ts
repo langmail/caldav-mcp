@@ -10,6 +10,7 @@ import { Accounts } from "./accounts.js";
 import type { HttpConfig } from "./http-config.js";
 import { parseHttpConfig } from "./http-config.js";
 import { createServer } from "./server.js";
+import { redactCredentials } from "./tools/caldav-href.js";
 
 function listeningUrl(server: Server): string {
 	const { address, family, port } = server.address() as AddressInfo;
@@ -27,13 +28,20 @@ function shutDownOnSignals(server: Server) {
 	process.once("SIGTERM", shutdown);
 }
 
-async function connect({ name, baseUrl, username, password }: AccountConfig) {
+async function connect({
+	calendarHomes,
+	name,
+	baseUrl,
+	username,
+	password,
+}: AccountConfig) {
+	const options = {
+		auth: { password, type: "basic" as const, username },
+		baseUrl,
+	};
 	let client: CalDAVClient;
 	try {
-		client = await CalDAVClient.create({
-			auth: { password, type: "basic", username },
-			baseUrl,
-		});
+		client = await CalDAVClient.create(options);
 	} catch (error) {
 		// With several accounts, say which one failed; main() prints the cause.
 		throw name === undefined
@@ -49,7 +57,27 @@ async function connect({ name, baseUrl, username, password }: AccountConfig) {
 		console.error(`❌ Failed to connect to CalDAV server${account}:`, error);
 		process.exit(1);
 	}
-	return { client, name };
+
+	// A configured calendar home or single calendar uses the same credentials.
+	const extraHomes = (calendarHomes ?? []).map((calendarHome) =>
+		CalDAVClient.createFromCache(options, {
+			calendarHome,
+			userPrincipal: client.userPrincipal ?? baseUrl,
+		})
+	);
+	// An entry that fails doesn't stop the server: list_calendars reports it.
+	const probes = await Promise.allSettled(
+		extraHomes.map((extra) => extra.getCalendars())
+	);
+	for (const [i, probe] of probes.entries()) {
+		if (probe.status === "rejected") {
+			console.error(
+				`⚠️ Could not list the calendars at ${redactCredentials(calendarHomes?.[i] ?? "")}:`,
+				probe.reason
+			);
+		}
+	}
+	return { calendarHomes: extraHomes, client, name };
 }
 
 async function main() {

@@ -2,9 +2,10 @@ import type { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
 import { Accounts, singleAccount } from "./accounts.js";
 
-function client(baseUrl: string, paths: string[]) {
+function client(baseUrl: string, paths: string[], calendarHome?: string) {
 	return {
 		baseUrl,
+		calendarHome,
 		getCalendars: vi
 			.fn()
 			.mockResolvedValue(paths.map((url) => ({ displayName: url, url }))),
@@ -52,6 +53,113 @@ describe("Accounts with one account", () => {
 		expect(target.client).toBe(only);
 		expect(target.calendarUrl).toBe("/dav/cal/unlisted/");
 		expect(only.getCalendars).not.toHaveBeenCalled();
+	});
+
+	it("lists the calendars of an explicit calendar home as well", async () => {
+		const only = client("https://cal.example.com/dav", [
+			"/dav/calendars/alex/home/",
+		]);
+		const extra = client(
+			"https://cal.example.com/dav",
+			["/family/shared/"],
+			"https://cal.example.com/family/"
+		);
+		const accounts = new Accounts([
+			{
+				calendarHomes: [extra as unknown as CalDAVClient],
+				client: only as unknown as CalDAVClient,
+			},
+		]);
+
+		expect(await accounts.listCalendars()).toEqual({
+			calendars: [
+				{
+					displayName: "/dav/calendars/alex/home/",
+					url: "https://cal.example.com/dav/calendars/alex/home/",
+				},
+				{
+					displayName: "/family/shared/",
+					url: "https://cal.example.com/family/shared/",
+				},
+			],
+			failures: [],
+		});
+	});
+
+	it("lists a calendar once when the home and an explicit entry both return it", async () => {
+		const only = client("https://cal.example.com/dav", ["/dav/family/shared/"]);
+		const extra = client(
+			"https://cal.example.com/dav",
+			["/dav/family/shared/"],
+			"https://cal.example.com/dav/family/"
+		);
+		const accounts = new Accounts([
+			{
+				calendarHomes: [extra as unknown as CalDAVClient],
+				client: only as unknown as CalDAVClient,
+			},
+		]);
+
+		const { calendars } = await accounts.listCalendars();
+
+		expect(calendars).toEqual([
+			{
+				displayName: "/dav/family/shared/",
+				url: "https://cal.example.com/dav/family/shared/",
+			},
+		]);
+	});
+
+	it("lists the calendars of several explicit entries in order", async () => {
+		const only = client("https://cal.example.com/dav", []);
+		const first = client(
+			"https://cal.example.com/dav",
+			["/family/one/"],
+			"https://cal.example.com/family/"
+		);
+		const second = client(
+			"https://cal.example.com/dav",
+			["/family/two/"],
+			"https://cal.example.com/family/"
+		);
+		const accounts = new Accounts([
+			{
+				calendarHomes: [
+					first as unknown as CalDAVClient,
+					second as unknown as CalDAVClient,
+				],
+				client: only as unknown as CalDAVClient,
+			},
+		]);
+
+		const { calendars } = await accounts.listCalendars();
+
+		expect(calendars.map((calendar) => calendar.url)).toEqual([
+			"https://cal.example.com/family/one/",
+			"https://cal.example.com/family/two/",
+		]);
+	});
+
+	it("still passes an unlisted URL to its client with calendar homes set", async () => {
+		const only = client("https://cal.example.com/dav", []);
+		const extra = client(
+			"https://cal.example.com/dav",
+			[],
+			"https://cal.example.com/family/"
+		);
+		const accounts = new Accounts([
+			{
+				calendarHomes: [extra as unknown as CalDAVClient],
+				client: only as unknown as CalDAVClient,
+			},
+		]);
+
+		const target = await accounts.forCalendar(
+			"https://cal.example.com/dav/cal/unlisted/"
+		);
+
+		expect(target.client).toBe(only);
+		expect(target.calendarUrl).toBe("/dav/cal/unlisted/");
 	});
 });
 
@@ -161,5 +269,95 @@ describe("Accounts with several accounts", () => {
 		).rejects.toThrow(
 			"No configured account has a calendar at https://other.example.net/dav/cal/. Call list_calendars and pass a calendar's url unchanged."
 		);
+	});
+
+	it("lists and routes a calendar outside every calendar home", async () => {
+		const personal = client("https://cal.example.com/dav", [
+			"/dav/calendars/alex/home/",
+		]);
+		const family = client("https://family.example.org/dav", [
+			"/dav/calendars/household/home/",
+		]);
+		const familyExtra = client(
+			"https://family.example.org/dav",
+			["/dav/family/shared/"],
+			"https://family.example.org/dav/family/"
+		);
+		const accounts = new Accounts([
+			{
+				client: personal as unknown as CalDAVClient,
+				name: "personal",
+			},
+			{
+				calendarHomes: [familyExtra as unknown as CalDAVClient],
+				client: family as unknown as CalDAVClient,
+				name: "family",
+			},
+		]);
+
+		const { calendars } = await accounts.listCalendars();
+		const target = await accounts.forCalendar(
+			"https://family.example.org/dav/family/shared/"
+		);
+
+		expect(calendars).toContainEqual({
+			account: "family",
+			displayName: "/dav/family/shared/",
+			url: "https://family.example.org/dav/family/shared/",
+		});
+		expect(target.client).toBe(family);
+		expect(target.calendarUrl).toBe("/dav/family/shared/");
+	});
+
+	it("keeps the other calendars when an explicit calendar home fails", async () => {
+		const personal = client("https://cal.example.com/dav", [
+			"/dav/calendars/alex/home/",
+		]);
+		const extra = client(
+			"https://cal.example.com/dav",
+			[],
+			"https://cal.example.com/dav/family/"
+		);
+		extra.getCalendars.mockRejectedValue(new Error("HTTP 403"));
+		const accounts = new Accounts([
+			{
+				calendarHomes: [extra as unknown as CalDAVClient],
+				client: personal as unknown as CalDAVClient,
+				name: "personal",
+			},
+		]);
+
+		const { calendars, failures } = await accounts.listCalendars();
+
+		expect(calendars.map((calendar) => calendar.url)).toEqual([
+			"https://cal.example.com/dav/calendars/alex/home/",
+		]);
+		expect(failures).toEqual([
+			"Could not list the calendars at https://cal.example.com/dav/family/: HTTP 403",
+		]);
+	});
+
+	it("reports an explicit calendar home that names no calendars", async () => {
+		const personal = client("https://cal.example.com/dav", [
+			"/dav/calendars/alex/home/",
+		]);
+		const principal = client(
+			"https://cal.example.com/dav",
+			[],
+			"https://cal.example.com/dav/principals/"
+		);
+		const accounts = new Accounts([
+			{
+				calendarHomes: [principal as unknown as CalDAVClient],
+				client: personal as unknown as CalDAVClient,
+				name: "personal",
+			},
+		]);
+
+		const { failures } = await accounts.listCalendars();
+
+		expect(failures).toEqual([
+			"No calendars found at https://cal.example.com/dav/principals/: a calendar home holds calendars, and a single calendar supports events or tasks.",
+		]);
 	});
 });

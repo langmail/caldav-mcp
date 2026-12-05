@@ -1,5 +1,12 @@
+import { redactCredentials } from "./tools/caldav-href.js";
+
 export interface AccountConfig {
 	baseUrl: string;
+	/**
+	 * Calendar homes and single calendars outside the account's own calendar
+	 * home, as absolute URLs on the account's server.
+	 */
+	calendarHomes?: string[];
 	/** Set only when the accounts come from `CALDAV_ACCOUNTS`. */
 	name?: string;
 	password: string;
@@ -13,25 +20,89 @@ const SETTINGS = [
 	["password", "PASSWORD"],
 ] as const;
 
+function splitList(value: string | undefined): string[] {
+	return (value ?? "")
+		.split(",")
+		.map((entry) => entry.trim())
+		.filter(Boolean);
+}
+
+/**
+ * Reads a `CALDAV_*_CALENDAR_HOMES` value: absolute URLs or paths on the
+ * account's server. ts-caldav sends its Basic credentials to whatever host a
+ * URL names, so an entry on another origin is rejected here, at the one place
+ * the operator's configuration enters. Credentials in an entry or the base
+ * URL are dropped: the account authenticates with its own username and
+ * password, and these URLs are printed and returned by `list_calendars`.
+ */
+function parseCalendarHomes(
+	variable: string,
+	value: string | undefined,
+	baseUrl: string
+): string[] | undefined {
+	const entries = splitList(value);
+	if (entries.length === 0) {
+		return undefined;
+	}
+	let base: URL;
+	try {
+		base = new URL(baseUrl);
+	} catch (error) {
+		throw new Error(
+			`${variable} is set, but ${variable.replace("_CALENDAR_HOMES", "_BASE_URL")} is not an absolute URL: "${redactCredentials(baseUrl)}"`,
+			{ cause: error }
+		);
+	}
+	return entries.map((entry) => {
+		let url: URL;
+		try {
+			url = new URL(entry, base);
+		} catch (error) {
+			throw new Error(
+				`${variable}: "${redactCredentials(entry)}" is not a URL or path`,
+				{ cause: error }
+			);
+		}
+		if (url.origin !== base.origin) {
+			throw new Error(
+				`${variable}: "${redactCredentials(entry)}" is not on the account's server ${base.origin}. Credentials go only to the configured CalDAV server.`
+			);
+		}
+		// Ignored rather than used, so a URL shown to an operator or the model
+		// never carries a password.
+		url.username = "";
+		url.password = "";
+		return url.toString();
+	});
+}
+
 /**
  * Reads the CalDAV accounts from the environment. `CALDAV_ACCOUNTS` names
  * several accounts, each configured by `CALDAV_<NAME>_BASE_URL`, `_USERNAME`
  * and `_PASSWORD`; without it, the plain `CALDAV_BASE_URL`, `CALDAV_USERNAME`
  * and `CALDAV_PASSWORD` form the one unnamed account.
+ *
+ * `CALDAV_CALENDAR_HOMES`, or `CALDAV_<NAME>_CALENDAR_HOMES` per named
+ * account, adds calendar homes and single calendars outside the account's
+ * own calendar home.
  */
 export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
-	const names = (env.CALDAV_ACCOUNTS ?? "")
-		.split(",")
-		.map((name) => name.trim())
-		.filter(Boolean);
+	const names = splitList(env.CALDAV_ACCOUNTS);
 	if (names.length === 0) {
-		return [
-			{
-				baseUrl: env.CALDAV_BASE_URL || "",
-				password: env.CALDAV_PASSWORD || "",
-				username: env.CALDAV_USERNAME || "",
-			},
-		];
+		const account: AccountConfig = {
+			baseUrl: redactCredentials(env.CALDAV_BASE_URL || ""),
+			password: env.CALDAV_PASSWORD || "",
+			username: env.CALDAV_USERNAME || "",
+		};
+		const calendarHomes = parseCalendarHomes(
+			"CALDAV_CALENDAR_HOMES",
+			env.CALDAV_CALENDAR_HOMES,
+			account.baseUrl
+		);
+		if (calendarHomes) {
+			account.calendarHomes = calendarHomes;
+		}
+		return [account];
 	}
 
 	const seen = new Set<string>();
@@ -46,6 +117,11 @@ export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 			throw new Error(`CALDAV_ACCOUNTS: account "${name}" is listed twice`);
 		}
 		seen.add(key);
+	}
+	if (splitList(env.CALDAV_CALENDAR_HOMES).length > 0) {
+		throw new Error(
+			"CALDAV_CALENDAR_HOMES is only for the single-account setup; set CALDAV_<NAME>_CALENDAR_HOMES for each named account"
+		);
 	}
 
 	const missing: string[] = [];
@@ -65,12 +141,26 @@ export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 				missing.push(variable);
 			}
 		}
+		// The base URL is printed in errors and used to build every URL, so a
+		// userinfo in it is dropped like one in a calendar home.
+		account.baseUrl = redactCredentials(account.baseUrl);
 		return account;
 	});
 	if (missing.length > 0) {
 		throw new Error(
 			`CALDAV_ACCOUNTS is set, but these variables are missing: ${missing.join(", ")}`
 		);
+	}
+	for (const [i, account] of accounts.entries()) {
+		const variable = `CALDAV_${names[i]?.toUpperCase()}_CALENDAR_HOMES`;
+		const calendarHomes = parseCalendarHomes(
+			variable,
+			env[variable],
+			account.baseUrl
+		);
+		if (calendarHomes) {
+			account.calendarHomes = calendarHomes;
+		}
 	}
 	return accounts;
 }
