@@ -396,6 +396,7 @@ describe("registerListTodos names each task's calendar", () => {
 		expect(result.content[1]?.text).toBe(
 			"Could not list the calendars of account personal: 401 Unauthorized"
 		);
+		expect(result.content).toHaveLength(2);
 	});
 
 	it("names a calendar that could not be read and still returns the others", async () => {
@@ -417,6 +418,7 @@ describe("registerListTodos names each task's calendar", () => {
 		expect(result.content[1]?.text).toBe(
 			"Could not list the tasks of calendar School (https://cal.example.com/dav/school/): 403 Forbidden"
 		);
+		expect(result.content).toHaveLength(2);
 	});
 
 	it("fails when no calendar could be read", async () => {

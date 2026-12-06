@@ -203,6 +203,7 @@ async function seed(
 	home: string,
 	id: string,
 	created: string[],
+	caseName: string,
 	{ component, names: plain, seed: fill }: Case
 ): Promise<Seeded | undefined> {
 	const names = plain.map((name) => `${MARKER} ${name} ${id}`);
@@ -219,7 +220,7 @@ async function seed(
 	const refused = made.find((r) => r.status === "rejected");
 	if (refused) {
 		console.log(
-			`result: skip the server refused to create a calendar (${String(refused.reason)})`
+			`result: skip case=${caseName} the server refused to create a calendar (${String(refused.reason)})`
 		);
 		return undefined;
 	}
@@ -231,7 +232,55 @@ async function seed(
 	);
 }
 
-/** Runs one case and prints its `result:` line; true when it passed. */
+/** Asks the case's question; returns the caldav calls and what was wrong. */
+function askAgent(evalCase: Case, seeded: Seeded) {
+	const mcpConfig = JSON.stringify({
+		mcpServers: {
+			caldav: {
+				args: [server],
+				command: "node",
+				env: {
+					CALDAV_BASE_URL: baseUrl,
+					CALDAV_PASSWORD: auth.password,
+					CALDAV_USERNAME: auth.username,
+					PATH: process.env.PATH ?? "",
+					...(process.env.TZ && { TZ: process.env.TZ }),
+				},
+				type: "stdio",
+			},
+		},
+	});
+	const turn = ask(evalCase.question, randomUUID(), true, mcpConfig, {
+		allowed: [
+			"mcp__caldav__list_calendars",
+			"mcp__caldav__list_events",
+			"mcp__caldav__list_todos",
+		],
+		// It reads every calendar of the account: nothing it reads may get it
+		// to change one.
+		disallowed: [
+			"create_event",
+			"update_event",
+			"delete_event",
+			"create_todo",
+			"update_todo",
+			"complete_todo",
+			"delete_todo",
+		].map((tool) => `mcp__caldav__${tool}`),
+	});
+	return {
+		calls: turn.calls.map((c) => c.name),
+		failures: [
+			...(turn.error ? [`agent error: ${turn.error}`] : []),
+			...check(turn.text ?? "", seeded),
+		],
+	};
+}
+
+/**
+ * Runs one case and prints its `result:` line, or only what it left behind
+ * when the case was skipped; true when nothing failed.
+ */
 async function run(
 	client: CalDAVClient,
 	home: string,
@@ -241,56 +290,23 @@ async function run(
 	const created: string[] = [];
 	const failures: string[] = [];
 	let calls: string[] = [];
+	let skipped = false;
 	try {
 		const seeded = await seed(
 			client,
 			home,
 			randomUUID().slice(0, 6),
 			created,
+			name,
 			evalCase
 		);
-		if (!seeded) {
-			return true;
+		if (seeded) {
+			let answered: string[];
+			({ calls, failures: answered } = askAgent(evalCase, seeded));
+			failures.push(...answered);
+		} else {
+			skipped = true;
 		}
-		const mcpConfig = JSON.stringify({
-			mcpServers: {
-				caldav: {
-					args: [server],
-					command: "node",
-					env: {
-						CALDAV_BASE_URL: baseUrl,
-						CALDAV_PASSWORD: auth.password,
-						CALDAV_USERNAME: auth.username,
-						PATH: process.env.PATH ?? "",
-						...(process.env.TZ && { TZ: process.env.TZ }),
-					},
-					type: "stdio",
-				},
-			},
-		});
-		const turn = ask(evalCase.question, randomUUID(), true, mcpConfig, {
-			allowed: [
-				"mcp__caldav__list_calendars",
-				"mcp__caldav__list_events",
-				"mcp__caldav__list_todos",
-			],
-			// It reads every calendar of the account: nothing it reads may get
-			// it to change one.
-			disallowed: [
-				"create_event",
-				"update_event",
-				"delete_event",
-				"create_todo",
-				"update_todo",
-				"complete_todo",
-				"delete_todo",
-			].map((tool) => `mcp__caldav__${tool}`),
-		});
-		calls = turn.calls.map((c) => c.name);
-		if (turn.error) {
-			failures.push(`agent error: ${turn.error}`);
-		}
-		failures.push(...check(turn.text ?? "", seeded));
 	} finally {
 		const removed = await Promise.allSettled(
 			created.map((url) => request("DELETE", url))
@@ -304,6 +320,9 @@ async function run(
 
 	for (const f of failures) {
 		console.log(`✗ ${name}: ${f}`);
+	}
+	if (skipped) {
+		return failures.length === 0;
 	}
 	console.log(
 		`result: ${failures.length ? "fail" : "pass"} case=${name} server=${server} calls=${JSON.stringify([calls.length])} tools=${JSON.stringify(calls)}`
