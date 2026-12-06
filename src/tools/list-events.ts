@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Accounts, CalendarLabel } from "../accounts.js";
 import { readScheduling } from "./calendar-address.js";
 import { calendarUrlSchema } from "./calendar-url-schema.js";
+import { readEach } from "./each-calendar.js";
 import { readTransparent } from "./event-extras.js";
 import { expandEvents } from "./recurrence.js";
 import { wholeDaySpan } from "./whole-day-date.js";
@@ -74,35 +75,21 @@ export function registerListEvents(accounts: Accounts, server: McpServer) {
 					],
 				};
 			}
-			const { calendars, failures } = await accounts.eventCalendars();
-			const results = await Promise.allSettled(
-				calendars.map(async ({ getEvents, label }) =>
-					listed(await getEvents(window), label, window)
-				)
+			const { notes, read } = await readEach(
+				accounts,
+				"VEVENT",
+				"events",
+				async ({ calendarUrl, client }, label) =>
+					listed(await client.getEvents(calendarUrl, window), label, window)
 			);
-			const unread = results.flatMap((result, i) =>
-				result.status === "rejected"
-					? [{ error: result.reason, label: calendars[i]?.label }]
-					: []
-			);
-			const [first] = unread;
-			if (first && unread.length === results.length) {
-				throw first.error;
-			}
-			const data = results
-				.flatMap((result) =>
-					result.status === "fulfilled" ? result.value : []
-				)
+			const data = read
+				.flatMap(({ value }) => value)
 				.sort((a, b) => a.at - b.at)
 				.map(({ event }) => event);
 			return {
 				content: [
 					{ text: JSON.stringify(data), type: "text" as const },
-					...failures.map((text) => ({ text, type: "text" as const })),
-					...unread.map(({ error, label }) => ({
-						text: `Could not list the events of calendar ${label?.calendar} (${label?.calendarUrl}): ${error instanceof Error ? error.message : String(error)}`,
-						type: "text" as const,
-					})),
+					...notes.map((text) => ({ text, type: "text" as const })),
 				],
 			};
 		}
