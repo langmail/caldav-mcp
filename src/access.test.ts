@@ -78,6 +78,11 @@ describe("parseAccess", () => {
 });
 
 describe("read-only", () => {
+	it("tells the agent it can only read", async () => {
+		const client = await connect("read-only");
+		expect(client.getInstructions()).toContain("read-only access level");
+	});
+
 	it("lists only the tools that read", async () => {
 		const client = await connect("read-only");
 		const { tools } = await client.listTools();
@@ -104,6 +109,11 @@ describe("read-only", () => {
 });
 
 describe("no-send", () => {
+	it("tells the agent which event changes are refused", async () => {
+		const client = await connect("no-send");
+		expect(client.getInstructions()).toContain("no-send access level");
+	});
+
 	it("lists every tool, and notes the refusal in the event write tools", async () => {
 		const client = await connect("no-send");
 		const { tools } = await client.listTools();
@@ -261,6 +271,11 @@ describe("no-send", () => {
 });
 
 describe("everything", () => {
+	it("sends no instructions", async () => {
+		const client = await connect("everything");
+		expect(client.getInstructions()).toBeUndefined();
+	});
+
 	it("keeps the event tools' descriptions and allows attendees", async () => {
 		const caldav = fakeCalDAV([ATTENDED_EVENT]);
 		const client = await connect("everything", caldav);

@@ -131,6 +131,22 @@ export function restrictToAccess(server: McpServer, level: AccessLevel): void {
 	}) as typeof lowLevel.setRequestHandler;
 }
 
+const INSTRUCTIONS: Record<AccessLevel, string | undefined> = {
+	everything: undefined,
+	"no-send":
+		"The user started caldav-mcp with the no-send access level: you can change calendars and tasks, but creating, changing or deleting an event that has attendees is refused, because the CalDAV server may email them. When the user asks for such a change, tell them it was not made and nobody was notified, and that they can make it in their calendar app.",
+	"read-only":
+		"The user started caldav-mcp with the read-only access level: you can list calendars, events and tasks, but not create, change or delete anything. When the user asks for a change, tell them you can only read their calendars here, and that they can make the change in their calendar app or restart caldav-mcp with another --access or MCP_ACCESS value.",
+};
+
+/**
+ * The server instructions for `level`: what the agent may not do there, so it
+ * tells the user instead of looking for a way around. None at `everything`.
+ */
+export function accessInstructions(level: AccessLevel): string | undefined {
+	return INSTRUCTIONS[level];
+}
+
 /**
  * The sentence the event tools' descriptions gain under `no-send`, or
  * nothing at other levels.

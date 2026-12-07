@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import type { AccessLevel } from "./access.js";
-import { restrictToAccess } from "./access.js";
+import { accessInstructions, restrictToAccess } from "./access.js";
 import type { Accounts } from "./accounts.js";
 import { registerCompleteTodo } from "./tools/complete-todo.js";
 import { registerCreateEvent } from "./tools/create-event.js";
@@ -22,10 +22,14 @@ export function createServer(
 	accounts: Accounts,
 	access: AccessLevel = "everything"
 ): McpServer {
-	const server = new McpServer({
-		name: "caldav-mcp",
-		version: "0.1.0",
-	});
+	const instructions = accessInstructions(access);
+	const server = new McpServer(
+		{
+			name: "caldav-mcp",
+			version: "0.1.0",
+		},
+		instructions === undefined ? {} : { instructions }
+	);
 	restrictToAccess(server, access);
 
 	registerCreateEvent(accounts, server, access);
