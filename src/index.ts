@@ -4,6 +4,8 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { CalDAVClient } from "ts-caldav";
+import type { AccessLevel } from "./access.js";
+import { parseAccess } from "./access.js";
 import type { AccountConfig } from "./account-config.js";
 import { parseAccountsConfig } from "./account-config.js";
 import { Accounts } from "./accounts.js";
@@ -54,7 +56,9 @@ async function connect({ name, baseUrl, username, password }: AccountConfig) {
 async function main() {
 	let httpConfig: HttpConfig | undefined;
 	let accountConfigs: AccountConfig[];
+	let access: AccessLevel;
 	try {
+		access = parseAccess(process.argv.slice(2), process.env);
 		accountConfigs = parseAccountsConfig(process.env);
 		if (process.argv.includes("--http")) {
 			httpConfig = parseHttpConfig(process.env);
@@ -71,7 +75,7 @@ async function main() {
 		// Imported lazily so stdio mode never loads the HTTP stack.
 		const { startHttpServer } = await import("./http-server.js");
 		const server = await startHttpServer(httpConfig, () =>
-			createServer(accounts)
+			createServer(accounts, access)
 		);
 		// stdout is not reserved in HTTP mode, but keep logs on stderr like stdio.
 		console.error(`caldav-mcp listening on ${listeningUrl(server)}`);
@@ -81,7 +85,7 @@ async function main() {
 
 	// Serves 2026-07-28 clients (server/discover) and 2025-era clients
 	// (initialize) on stdin/stdout, each from a fresh server.
-	serveStdio(() => createServer(accounts));
+	serveStdio(() => createServer(accounts, access));
 }
 
 const MAX_CAUSE_DEPTH = 5;

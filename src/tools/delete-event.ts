@@ -1,7 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { AccessLevel } from "../access.js";
+import { noSendNote, refuseAttendees } from "../access.js";
 import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
+import { hasAttendees } from "./calendar-address.js";
 import { calendarUrlSchema } from "./calendar-url-schema.js";
 
 interface DeleteEventInput {
@@ -30,11 +33,20 @@ export const deleteEventDefinition = {
 	returns: "Confirmation message when the event is successfully deleted",
 } as const;
 
-export function registerDeleteEvent(accounts: Accounts, server: McpServer) {
+export function registerDeleteEvent(
+	accounts: Accounts,
+	server: McpServer,
+	access: AccessLevel = "everything"
+) {
 	server.registerTool(
 		deleteEventDefinition.name,
 		{
-			description: deleteEventDefinition.description,
+			description:
+				deleteEventDefinition.description +
+				noSendNote(
+					access,
+					"deleting an event that has attendees, including an invitation the user received,"
+				),
 			inputSchema: z.object(deleteEventDefinition.inputSchema),
 			annotations: deleteEventDefinition.annotations,
 		},
@@ -43,7 +55,18 @@ export function registerDeleteEvent(accounts: Accounts, server: McpServer) {
 			const { calendarUrl, client } = await accounts.forCalendar(
 				args.calendarUrl
 			);
-			const etag = await client.getETag(hrefFor(calendarUrl, uid));
+			const href = hrefFor(calendarUrl, uid);
+			if (access === "no-send") {
+				// Deleting an event with attendees may email them a cancellation,
+				// or the organizer a decline.
+				const events = await client.getEventsByHref(calendarUrl, [href]);
+				refuseAttendees(
+					access,
+					events.some(hasAttendees),
+					"the event has attendees"
+				);
+			}
+			const etag = await client.getETag(href);
 			await client.deleteEvent(calendarUrl, uid, etag);
 
 			return {

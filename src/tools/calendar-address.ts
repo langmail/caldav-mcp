@@ -60,6 +60,11 @@ export function readScheduling(customFields: CustomFields): {
 	};
 }
 
+/** True when the stored VEVENT has an ATTENDEE, whom a server may email. */
+export function hasAttendees(event: { customFields?: CustomFields }): boolean {
+	return readScheduling(event.customFields).attendees.length > 0;
+}
+
 // RFC 5545 requires ORGANIZER on any event that has ATTENDEE properties, and
 // without one a scheduling server sends no invitations.
 export function assertOrganizerForAttendees(
