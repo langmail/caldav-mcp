@@ -69,6 +69,12 @@ async function main() {
 		return;
 	}
 
+	if (accountConfigs.length === 0) {
+		// Directories start the server without an account to list its tools.
+		console.error(
+			"caldav-mcp: no CalDAV account configured, so every tool call fails until CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD are set. No CalDAV server of your own? https://langmail.me/?ref=caldav-mcp"
+		);
+	}
 	const accounts = new Accounts(await Promise.all(accountConfigs.map(connect)));
 
 	if (httpConfig) {
