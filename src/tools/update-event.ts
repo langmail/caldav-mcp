@@ -1,12 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Alarm } from "ts-caldav";
 import { z } from "zod";
+import type { AccessLevel } from "../access.js";
+import { noSendNote, refuseAttendees } from "../access.js";
 import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
 import {
 	assertOrganizerForAttendees,
 	emailAddressOrEmptySchema,
 	emailAddressSchema,
+	hasAttendees,
 	readScheduling,
 	toCalAddress,
 } from "./calendar-address.js";
@@ -166,11 +169,20 @@ function seriesChange(
 	};
 }
 
-export function registerUpdateEvent(accounts: Accounts, server: McpServer) {
+export function registerUpdateEvent(
+	accounts: Accounts,
+	server: McpServer,
+	access: AccessLevel = "everything"
+) {
 	server.registerTool(
 		updateEventDefinition.name,
 		{
-			description: updateEventDefinition.description,
+			description:
+				updateEventDefinition.description +
+				noSendNote(
+					access,
+					"a change to an event that has attendees, or one that sets or clears `attendees`,"
+				),
 			inputSchema: updateEventDefinition.inputSchema,
 			annotations: updateEventDefinition.annotations,
 		},
@@ -189,6 +201,7 @@ export function registerUpdateEvent(accounts: Accounts, server: McpServer) {
 				organizer,
 				attendees,
 			} = args;
+			refuseAttendees(access, attendees !== undefined);
 			const { calendarUrl, client } = await accounts.forCalendar(
 				args.calendarUrl
 			);
@@ -204,6 +217,8 @@ export function registerUpdateEvent(accounts: Accounts, server: McpServer) {
 			if (!existing) {
 				throw new Error(`Event not found: ${uid}`);
 			}
+			// Overrides count too: an attendee of one occurrence is emailed as well.
+			refuseAttendees(access, events.some(hasAttendees));
 
 			const effectiveWholeDay = wholeDay ?? existing.wholeDay;
 			const alarms = updatedAlarms(

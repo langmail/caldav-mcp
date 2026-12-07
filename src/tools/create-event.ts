@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { AccessLevel } from "../access.js";
+import { noSendNote, refuseAttendees } from "../access.js";
 import type { Accounts } from "../accounts.js";
 import {
 	assertOrganizerForAttendees,
@@ -78,11 +80,17 @@ export const createEventDefinition = {
 	returns: "The unique ID of the created event",
 } as const;
 
-export function registerCreateEvent(accounts: Accounts, server: McpServer) {
+export function registerCreateEvent(
+	accounts: Accounts,
+	server: McpServer,
+	access: AccessLevel = "everything"
+) {
 	server.registerTool(
 		createEventDefinition.name,
 		{
-			description: createEventDefinition.description,
+			description:
+				createEventDefinition.description +
+				noSendNote(access, "an event with attendees"),
 			inputSchema: createEventDefinition.inputSchema,
 			annotations: createEventDefinition.annotations,
 		},
@@ -100,6 +108,7 @@ export function registerCreateEvent(accounts: Accounts, server: McpServer) {
 				organizer,
 				attendees,
 			} = args;
+			refuseAttendees(access, (attendees?.length ?? 0) > 0);
 			const { calendarUrl, client } = await accounts.forCalendar(
 				args.calendarUrl
 			);

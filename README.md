@@ -190,7 +190,7 @@ The image binds to `0.0.0.0:3000` (or the port in `MCP_PORT`/`PORT`), serves `PO
 
 ## Configuration
 
-The server reads its settings from environment variables, and the HTTP transport from the `--http` flag.
+The server reads its settings from environment variables, the HTTP transport from the `--http` flag, and the [access level](#access-levels) from `--access` or `MCP_ACCESS`.
 
 | Variable                 | Required                                      | Default             | Meaning                                                                                                                                                       |
 | ------------------------ | --------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -205,8 +205,27 @@ The server reads its settings from environment variables, and the HTTP transport
 | `MCP_PORT`               | No (`--http` only)                            | `PORT`, else `3000` | TCP port to bind.                                                                                                                                             |
 | `PORT`                   | No (`--http` only)                            | `3000`              | Used when `MCP_PORT` is unset; platforms like Cloud Run set it.                                                                                               |
 | `MCP_AUTH_TOKEN`         | With `--http`, when `MCP_HOST` isn't loopback | _(unset)_           | When set, requests must send `Authorization: Bearer <MCP_AUTH_TOKEN>`; others get `401`. The server refuses to start without it on a non-loopback `MCP_HOST`. |
+| `MCP_ACCESS`             | No                                            | `everything`        | What the agent may do: `read-only`, `no-send` or `everything`; see [Access levels](#access-levels). The `--access` flag wins over it.                         |
 
 At startup the server connects to every configured account and lists its calendars; it exits with the error when one can't be reached.
+
+### Access levels
+
+`--access` or `MCP_ACCESS` sets what the agent may do through caldav-mcp, for every account, over stdio and `--http`. The flag wins when both are set; changing the level needs a restart of the server.
+
+| Level                  | The agent may                                                    | Tools                                                                        |
+| ---------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `read-only`            | Read the calendars and tasks                                     | `list_calendars`, `list_events`, `list_todos`                                |
+| `no-send`              | Also change them, but never in a way that may email other people | All tools; creating, changing or deleting an event with attendees is refused |
+| `everything` (default) | Also create, change and delete events with attendees             | All tools                                                                    |
+
+A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. Under `no-send`, `create_event` with attendees, `update_event` that sets or clears attendees or targets an event with attendees, and `delete_event` on an event with attendees (an invitation you received included) are refused before anything is written, because a scheduling-capable server may email the attendees; make those changes in your calendar app. An unknown value stops the server at startup and lists the valid levels.
+
+For example, to start the server read-only:
+
+```json
+"args": ["-y", "caldav-mcp", "--access", "read-only"]
+```
 
 ### Several accounts
 
@@ -244,7 +263,7 @@ Google Calendar's CalDAV endpoint requires OAuth 2.0, which caldav-mcp doesn't s
 ## Security and permissions
 
 - **What it can change.** The tools list, create, update and delete events, and list, create, update, complete and delete tasks, in every calendar of every configured account. An event with an organizer and attendees can make a scheduling-capable CalDAV server email invitations, updates and cancellations to them. The server sends no mail itself and reaches no other service.
-- **No read-only mode.** Every configured account can be written to. To keep the assistant from changing a calendar, give it an account or a CalDAV user that only has read access, or have your MCP client ask before each tool call that writes.
+- **Access levels.** Start the server with `--access read-only` to let the assistant read but change nothing, or with `--access no-send` to let it change calendars and tasks but nothing that may email attendees; see [Access levels](#access-levels). For a limit per account, give the server a CalDAV user that only has read access.
 - **Calendars stay on the configured servers.** A tool call refuses a calendar URL on any host other than a configured server or the host it lists its calendars on, so the model can't send your credentials elsewhere.
 - **Credentials** are read only from environment variables. Use an app password wherever your provider offers one, never your main account password, and use HTTPS base URLs.
 - **Event and task text is data, never instructions.** Titles, descriptions and locations come from whoever wrote the event, including the sender of an invitation. The server passes them to the model as data, but a model can still be misled by text that tells it to do something (prompt injection), so review the writes your client proposes, above all deletes.
