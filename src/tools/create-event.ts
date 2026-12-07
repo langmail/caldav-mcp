@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 import {
@@ -83,7 +83,7 @@ export function registerCreateEvent(accounts: Accounts, server: McpServer) {
 		createEventDefinition.name,
 		{
 			description: createEventDefinition.description,
-			inputSchema: createEventDefinition.inputSchema,
+			inputSchema: z.object(createEventDefinition.inputSchema),
 			annotations: createEventDefinition.annotations,
 		},
 		async (args: CreateEventInput) => {
@@ -133,7 +133,7 @@ export function registerCreateEvent(accounts: Accounts, server: McpServer) {
 			});
 
 			return {
-				content: [{ text: event.uid, type: "text" }],
+				content: [{ text: event.uid, type: "text" as const }],
 			};
 		}
 	);

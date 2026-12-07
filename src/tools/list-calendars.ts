@@ -1,4 +1,5 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 
 export const listCalendarsDefinition = {
@@ -21,7 +22,7 @@ export function registerListCalendars(accounts: Accounts, server: McpServer) {
 		listCalendarsDefinition.name,
 		{
 			description: listCalendarsDefinition.description,
-			inputSchema: listCalendarsDefinition.inputSchema,
+			inputSchema: z.object(listCalendarsDefinition.inputSchema),
 			annotations: listCalendarsDefinition.annotations,
 		},
 		async () => {

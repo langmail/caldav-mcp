@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { Event } from "ts-caldav";
 import { z } from "zod";
 import type { Accounts, CalendarLabel } from "../accounts.js";
@@ -52,7 +52,7 @@ export function registerListEvents(accounts: Accounts, server: McpServer) {
 		listEventsDefinition.name,
 		{
 			description: listEventsDefinition.description,
-			inputSchema: listEventsDefinition.inputSchema,
+			inputSchema: z.object(listEventsDefinition.inputSchema),
 			annotations: listEventsDefinition.annotations,
 		},
 		async (args: ListEventsInput) => {

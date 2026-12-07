@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { Todo } from "ts-caldav";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
@@ -101,7 +101,7 @@ export function registerListTodos(accounts: Accounts, server: McpServer) {
 		listTodosDefinition.name,
 		{
 			description: listTodosDefinition.description,
-			inputSchema: listTodosDefinition.inputSchema,
+			inputSchema: z.object(listTodosDefinition.inputSchema),
 			annotations: listTodosDefinition.annotations,
 		},
 		async (args: ListTodosInput) => {

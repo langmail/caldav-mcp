@@ -2,7 +2,7 @@
 
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { CalDAVClient } from "ts-caldav";
 import type { AccountConfig } from "./account-config.js";
 import { parseAccountsConfig } from "./account-config.js";
@@ -79,8 +79,9 @@ async function main() {
 		return;
 	}
 
-	// Start receiving messages on stdin and sending messages on stdout
-	await createServer(accounts).connect(new StdioServerTransport());
+	// Serves 2026-07-28 clients (server/discover) and 2025-era clients
+	// (initialize) on stdin/stdout, each from a fresh server.
+	serveStdio(() => createServer(accounts));
 }
 
 const MAX_CAUSE_DEPTH = 5;

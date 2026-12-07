@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { CalDAVError } from "ts-caldav";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
@@ -34,7 +34,7 @@ export function registerDeleteTodo(accounts: Accounts, server: McpServer) {
 		deleteTodoDefinition.name,
 		{
 			description: deleteTodoDefinition.description,
-			inputSchema: deleteTodoDefinition.inputSchema,
+			inputSchema: z.object(deleteTodoDefinition.inputSchema),
 			annotations: deleteTodoDefinition.annotations,
 		},
 		async (args: DeleteTodoInput) => {
@@ -58,7 +58,7 @@ export function registerDeleteTodo(accounts: Accounts, server: McpServer) {
 			await client.deleteTodo(calendarUrl, uid, etag);
 
 			return {
-				content: [{ text: "Todo deleted", type: "text" }],
+				content: [{ text: "Todo deleted", type: "text" as const }],
 			};
 		}
 	);

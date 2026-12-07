@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
@@ -35,7 +35,7 @@ export function registerDeleteEvent(accounts: Accounts, server: McpServer) {
 		deleteEventDefinition.name,
 		{
 			description: deleteEventDefinition.description,
-			inputSchema: deleteEventDefinition.inputSchema,
+			inputSchema: z.object(deleteEventDefinition.inputSchema),
 			annotations: deleteEventDefinition.annotations,
 		},
 		async (args: DeleteEventInput) => {
@@ -47,7 +47,7 @@ export function registerDeleteEvent(accounts: Accounts, server: McpServer) {
 			await client.deleteEvent(calendarUrl, uid, etag);
 
 			return {
-				content: [{ text: "Event deleted", type: "text" }],
+				content: [{ text: "Event deleted", type: "text" as const }],
 			};
 		}
 	);

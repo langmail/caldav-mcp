@@ -13,8 +13,8 @@
 // against `main`. SMOKE_SERVER picks the server (default `dist/index.js`).
 // Prints one `result:` line and deletes every event it saw created.
 import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { ask } from "./agent-eval.js";
 
 const server = process.env.SMOKE_SERVER ?? "dist/index.js";
