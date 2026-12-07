@@ -1,3 +1,13 @@
+# [2.2.0](https://github.com/langmail/caldav-mcp/compare/v2.1.0...v2.2.0) (2026-12-07)
+
+### Bug Fixes
+
+* require Node.js 20, which the HTTP transport needs ([#262](https://github.com/langmail/caldav-mcp/issues/262)) ([8b0a42b](https://github.com/langmail/caldav-mcp/commit/8b0a42b62244b524476910140e0d2cd8d80bfadb)), closes [#259](https://github.com/langmail/caldav-mcp/issues/259)
+
+### Features
+
+* **tools:** name each event's calendar in list_events and list all calendars in one call ([#267](https://github.com/langmail/caldav-mcp/issues/267)) ([695b8ba](https://github.com/langmail/caldav-mcp/commit/695b8ba23d82860c101d3df84b9bee6ef6a91358)), closes [#265](https://github.com/langmail/caldav-mcp/issues/265)
+
 # [2.1.0](https://github.com/langmail/caldav-mcp/compare/v2.0.4...v2.1.0) (2026-12-04)
 
 ### Features
