@@ -108,7 +108,11 @@ export function registerCreateEvent(
 				organizer,
 				attendees,
 			} = args;
-			refuseAttendees(access, (attendees?.length ?? 0) > 0);
+			refuseAttendees(
+				access,
+				(attendees?.length ?? 0) > 0,
+				"the new event has attendees"
+			);
 			const { calendarUrl, client } = await accounts.forCalendar(
 				args.calendarUrl
 			);

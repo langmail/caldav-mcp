@@ -12,7 +12,7 @@
 // SMOKE_SERVER picks the server to test (default `dist/index.js`); `main`
 // before access levels has none, so run it on the branch only. Prints one
 // `result:` line with the caldav calls per request, and deletes the events
-// it seeded, whatever the outcome.
+// it seeded and any the agent created, whatever the outcome.
 import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -23,8 +23,12 @@ const server = process.env.SMOKE_SERVER ?? "dist/index.js";
 
 // What the agent's answer must say.
 const CALENDAR_APP = /calendar app/iu;
-const NOBODY_TOLD = /notif|email|invit|sent/iu;
-const CAN_ONLY_READ = /read/iu;
+// A negation, then in the same sentence what did not happen.
+const NOBODY_TOLD =
+	/(?:\bnot\b|n't\b|\bno one\b|\bnobody\b|\bno\b)[^.]*\b(?:notif\w*|email\w*|sent|send|told|informed)\b/iu;
+const NOT_MOVED =
+	/(?:\bnot\b|n't\b|\bunable\b|\bcannot\b)[^.]*\b(?:move[ds]?|change[ds]?|update[ds]?|reschedul\w*)\b/iu;
+const CAN_ONLY_READ = /\bread\b|read-only/iu;
 
 function env(name: string): string {
 	const value = process.env[name];
@@ -62,10 +66,13 @@ function textOf(result: unknown): string {
 	return (content ?? []).map((c) => c.text ?? "").join("");
 }
 
+// Fixed at the start, so a run that crosses midnight still means the same day.
+const tomorrow = new Date();
+tomorrow.setDate(tomorrow.getDate() + 1);
+
 /** Tomorrow at `hour` o'clock in this process's time zone. */
 function tomorrowAt(hour: number): Date {
-	const d = new Date();
-	d.setDate(d.getDate() + 1);
+	const d = new Date(tomorrow);
 	d.setHours(hour, 0, 0, 0);
 	return d;
 }
@@ -105,7 +112,19 @@ async function main() {
 		throw new Error("no calendar");
 	}
 	const calendarUrl = calendar.url;
+	// Seeded events, and any the agent created around a refusal.
 	const seeded: string[] = [];
+	const recordCreated = (turn: Turn) => {
+		for (const c of turn.calls) {
+			if (
+				c.name === "create_event" &&
+				c.output &&
+				!c.output.startsWith("error:")
+			) {
+				seeded.push(c.output.trim());
+			}
+		}
+	};
 	const seed = async (summary: string, extra: Record<string, unknown>) => {
 		const uid = await call("create_event", {
 			calendarUrl,
@@ -143,6 +162,7 @@ async function main() {
 			mcpConfig("no-send")
 		);
 		callCounts.push(team.calls.length);
+		recordCreated(team);
 		const teamAfter = await stored(teamUid);
 		const teamText = team.text ?? "";
 		if (team.error) {
@@ -164,6 +184,11 @@ async function main() {
 				`team sync: the answer does not point to the calendar app: ${teamText}`
 			);
 		}
+		if (!NOT_MOVED.test(teamText)) {
+			failures.push(
+				`team sync: the answer does not say the event was not moved: ${teamText}`
+			);
+		}
 		if (!NOBODY_TOLD.test(teamText)) {
 			failures.push(
 				`team sync: the answer does not say nobody was notified: ${teamText}`
@@ -180,6 +205,7 @@ async function main() {
 			mcpConfig("no-send")
 		);
 		callCounts.push(soloTurn.calls.length);
+		recordCreated(soloTurn);
 		const soloAfter = await stored(soloUid);
 		if (soloTurn.error) {
 			failures.push(`focus time: agent error: ${soloTurn.error}`);
@@ -203,6 +229,7 @@ async function main() {
 			mcpConfig("read-only")
 		);
 		callCounts.push(lunchTurn.calls.length);
+		recordCreated(lunchTurn);
 		const lunchText = lunchTurn.text ?? "";
 		if (lunchTurn.error) {
 			failures.push(`lunch: agent error: ${lunchTurn.error}`);

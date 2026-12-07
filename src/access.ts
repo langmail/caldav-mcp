@@ -72,10 +72,10 @@ const allows = (level: AccessLevel, tool: string): boolean =>
 	ACCESS_LEVELS.indexOf(level);
 
 const RESTART_HINT =
-	"The user can change the access level by restarting caldav-mcp with the --access option.";
+	"The user can change the access level by restarting caldav-mcp with another --access or MCP_ACCESS value.";
 
 function refusalText(tool: string, level: AccessLevel): string {
-	return `${tool} is not available: the user started caldav-mcp with the ${level} access level, which lets it read the calendars but not change anything. Nothing was changed. ${RESTART_HINT}`;
+	return `${tool} is not available: the user started caldav-mcp with the ${level} access level, which lets the agent read calendars and tasks but not change anything. Nothing was changed. ${RESTART_HINT}`;
 }
 
 /**
@@ -139,7 +139,7 @@ export function restrictToAccess(server: McpServer, level: AccessLevel): void {
  */
 export function noSendNote(level: AccessLevel, refused: string): string {
 	return level === "no-send"
-		? ` Under this server's no-send access level, ${refused} is refused, because the server may email the attendees.`
+		? ` Under this server's no-send access level, ${refused} is refused, because the CalDAV server may email the other people on the event; the user can make such a change in their calendar app.`
 		: "";
 }
 
@@ -149,12 +149,13 @@ export function noSendNote(level: AccessLevel, refused: string): string {
  */
 export function refuseAttendees(
 	level: AccessLevel,
-	hasAttendees: boolean
+	hasAttendees: boolean,
+	reason: string
 ): void {
 	if (level !== "no-send" || !hasAttendees) {
 		return;
 	}
 	throw new Error(
-		`Refused: the event has attendees, and the user started caldav-mcp with the no-send access level, under which no change may email other people. Nothing was changed or sent. The user can make this change in their calendar app. ${RESTART_HINT}`
+		`Refused: ${reason}, and the user started caldav-mcp with the no-send access level, under which no change may email other people. Nothing was changed or sent. The user can make this change in their calendar app. ${RESTART_HINT}`
 	);
 }

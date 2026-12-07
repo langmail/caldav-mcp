@@ -201,7 +201,11 @@ export function registerUpdateEvent(
 				organizer,
 				attendees,
 			} = args;
-			refuseAttendees(access, attendees !== undefined);
+			refuseAttendees(
+				access,
+				attendees !== undefined,
+				"the call sets or clears the event's attendees"
+			);
 			const { calendarUrl, client } = await accounts.forCalendar(
 				args.calendarUrl
 			);
@@ -218,7 +222,11 @@ export function registerUpdateEvent(
 				throw new Error(`Event not found: ${uid}`);
 			}
 			// Overrides count too: an attendee of one occurrence is emailed as well.
-			refuseAttendees(access, events.some(hasAttendees));
+			refuseAttendees(
+				access,
+				events.some(hasAttendees),
+				"the event has attendees"
+			);
 
 			const effectiveWholeDay = wholeDay ?? existing.wholeDay;
 			const alarms = updatedAlarms(

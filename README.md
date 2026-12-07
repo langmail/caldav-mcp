@@ -219,7 +219,7 @@ At startup the server connects to every configured account and lists its calenda
 | `no-send`              | Also change them, but never in a way that may email other people | All tools; creating, changing or deleting an event with attendees is refused |
 | `everything` (default) | Also create, change and delete events with attendees             | All tools                                                                    |
 
-A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. Under `no-send`, `create_event` with attendees, `update_event` that sets or clears attendees or targets an event with attendees, and `delete_event` on an event with attendees (an invitation you received included) are refused before anything is written, because a scheduling-capable server may email the attendees; make those changes in your calendar app. An unknown value stops the server at startup and lists the valid levels.
+A tool outside the level is left out of the tool list, and a call to it is refused without changing anything. Under `no-send`, `create_event` with attendees, `update_event` that sets or clears attendees or targets an event with attendees, and `delete_event` on an event with attendees (an invitation you received included) are refused before anything is written, because a scheduling-capable server may email the other people on the event; make those changes in your calendar app. An unknown value stops the server at startup and lists the valid levels.
 
 For example, to start the server read-only:
 

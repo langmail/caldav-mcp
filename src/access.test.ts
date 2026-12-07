@@ -141,7 +141,7 @@ describe("no-send", () => {
 			name: "create_event",
 		});
 		expect(result.isError).toBe(true);
-		expect(textOf(result)).toContain("the event has attendees");
+		expect(textOf(result)).toContain("the new event has attendees");
 		expect(textOf(result)).toContain("Nothing was changed or sent.");
 		expect(textOf(result)).toContain("calendar app");
 		expect(caldav.createEvent).not.toHaveBeenCalled();
@@ -175,7 +175,7 @@ describe("no-send", () => {
 			name: "update_event",
 		});
 		expect(result.isError).toBe(true);
-		expect(textOf(result)).toContain("the event has attendees");
+		expect(textOf(result)).toContain("sets or clears the event's attendees");
 		expect(caldav.updateEvent).not.toHaveBeenCalled();
 	});
 
@@ -224,14 +224,24 @@ describe("no-send", () => {
 		expect(caldav.updateEvent).toHaveBeenCalled();
 	});
 
-	it("refuses delete_event on a stored event with attendees", async () => {
-		const caldav = fakeCalDAV([ATTENDED_EVENT]);
+	it.each([
+		["the master", [ATTENDED_EVENT]],
+		[
+			"an override",
+			[
+				{ ...ATTENDED_EVENT, customFields: {} },
+				{ ...ATTENDED_EVENT, recurrenceId: new Date("2026-12-15T09:00:00Z") },
+			],
+		],
+	])("refuses delete_event when %s has attendees", async (_, events) => {
+		const caldav = fakeCalDAV(events);
 		const client = await connect("no-send", caldav);
 		const result = await client.callTool({
 			arguments: { calendarUrl: CALENDAR, uid: "event-1" },
 			name: "delete_event",
 		});
 		expect(result.isError).toBe(true);
+		expect(textOf(result)).toContain("the event has attendees");
 		expect(textOf(result)).toContain("calendar app");
 		expect(caldav.getEventsByHref).toHaveBeenCalledWith("/cal/", [
 			"/cal/event-1.ics",

@@ -60,7 +60,11 @@ export function registerDeleteEvent(
 				// Deleting an event with attendees may email them a cancellation,
 				// or the organizer a decline.
 				const events = await client.getEventsByHref(calendarUrl, [href]);
-				refuseAttendees(access, events.some(hasAttendees));
+				refuseAttendees(
+					access,
+					events.some(hasAttendees),
+					"the event has attendees"
+				);
 			}
 			const etag = await client.getETag(href);
 			await client.deleteEvent(calendarUrl, uid, etag);
