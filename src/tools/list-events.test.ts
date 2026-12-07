@@ -1,11 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
-import { singleAccount } from "../accounts.js";
+import { Accounts, singleAccount } from "../accounts.js";
 import { registerListEvents } from "./list-events.js";
 
 type ToolHandler = (params: {
-	calendarUrl: string;
+	calendarUrl?: string;
 	start: string;
 	end: string;
 }) => Promise<{ content: { type: string; text: string }[] }>;
@@ -380,6 +380,8 @@ describe("registerListEvents with a recurring series", () => {
 		</d:propstat>
 	</d:response>
 </d:multistatus>`);
+		// Not in the listing, so its events carry only the calendar's URL.
+		vi.spyOn(client, "getCalendars").mockResolvedValue([]);
 
 		let toolHandler: ToolHandler | null = null;
 		const server = new McpServer({ name: "test-server", version: "0.1.0" });
@@ -411,6 +413,7 @@ describe("registerListEvents with a recurring series", () => {
 		);
 		expect(events).toEqual([
 			{
+				calendarUrl: "https://caldav.example.com/f/test-calendar/",
 				end: "2026-08-07",
 				recurring: true,
 				start: "2026-08-07",
@@ -419,6 +422,7 @@ describe("registerListEvents with a recurring series", () => {
 				wholeDay: true,
 			},
 			{
+				calendarUrl: "https://caldav.example.com/f/test-calendar/",
 				end: "2026-08-14",
 				recurring: true,
 				start: "2026-08-14",
@@ -435,5 +439,230 @@ describe("registerListEvents with a recurring series", () => {
 			"2026-08-15T00:00:00+02:00"
 		);
 		expect(report.mock.calls[0]?.[1]).not.toContain("expand");
+	});
+});
+
+describe("registerListEvents names each event's calendar", () => {
+	function calendar(url: string, displayName: string, components = ["VEVENT"]) {
+		return { displayName, supportedComponents: components, url };
+	}
+
+	function event(uid: string, start: string) {
+		return {
+			end: new Date(new Date(start).getTime() + 3_600_000),
+			start: new Date(start),
+			summary: uid,
+			uid,
+		};
+	}
+
+	/** A client whose calendars return the events listed for their path. */
+	function client(
+		baseUrl: string,
+		calendars: ReturnType<typeof calendar>[],
+		events: Record<string, ReturnType<typeof event>[] | Error>
+	) {
+		return {
+			baseUrl,
+			getCalendars: vi.fn().mockResolvedValue(calendars),
+			getEvents: vi.fn((path: string) => {
+				const found = events[path];
+				return found instanceof Error
+					? Promise.reject(found)
+					: Promise.resolve(found ?? []);
+			}),
+		};
+	}
+
+	function handler(accounts: Accounts): ToolHandler {
+		let captured: ToolHandler | undefined;
+		const server = new McpServer({ name: "test-server", version: "0.1.0" });
+		const originalRegisterTool = server.registerTool.bind(server);
+		server.registerTool = vi.fn(
+			(name: string, config: unknown, h: ToolHandler) => {
+				captured = h;
+				return originalRegisterTool(name, config, h);
+			}
+		) as typeof server.registerTool;
+		registerListEvents(accounts, server);
+		if (!captured) {
+			throw new Error("handler not registered");
+		}
+		return captured;
+	}
+
+	const window = {
+		end: "2026-03-08T00:00:00Z",
+		start: "2026-03-01T00:00:00Z",
+	};
+
+	it("adds the calendar's name and listed url to every event", async () => {
+		const only = client(
+			"https://cal.example.com",
+			[
+				calendar("/dav/sam/", "Sam"),
+				calendar("/dav/sam-school/", "Sam School"),
+			],
+			{ "/dav/sam-school": [event("exam", "2026-03-02T09:00:00Z")] }
+		);
+		const list = handler(singleAccount(only as unknown as CalDAVClient));
+
+		const result = await list({ ...window, calendarUrl: "/dav/sam-school" });
+
+		expect(JSON.parse(result.content[0].text)).toEqual([
+			expect.objectContaining({
+				calendar: "Sam School",
+				calendarUrl: "https://cal.example.com/dav/sam-school/",
+				uid: "exam",
+			}),
+		]);
+		expect(JSON.parse(result.content[0].text)[0]).not.toHaveProperty("account");
+	});
+
+	it("still lists a calendar's events when its name can't be looked up", async () => {
+		const only = client("https://cal.example.com", [], {
+			"/dav/sam/": [event("dentist", "2026-03-02T09:00:00Z")],
+		});
+		only.getCalendars.mockRejectedValue(new Error("PROPFIND failed"));
+		const list = handler(singleAccount(only as unknown as CalDAVClient));
+
+		const result = await list({ ...window, calendarUrl: "/dav/sam/" });
+
+		expect(JSON.parse(result.content[0].text)).toEqual([
+			expect.objectContaining({
+				calendarUrl: "https://cal.example.com/dav/sam/",
+				uid: "dentist",
+			}),
+		]);
+	});
+
+	it("without calendarUrl lists every event calendar of every account, sorted by start", async () => {
+		const personal = client(
+			"https://cal.example.com",
+			[
+				calendar("/dav/sam/", "Sam"),
+				calendar("/dav/tasks/", "Tasks", ["VTODO"]),
+			],
+			{ "/dav/sam/": [event("late", "2026-03-04T09:00:00Z")] }
+		);
+		const family = client(
+			"https://family.example.org",
+			[calendar("/dav/school/", "School")],
+			{ "/dav/school/": [event("early", "2026-03-02T09:00:00Z")] }
+		);
+		const list = handler(
+			new Accounts([
+				{ client: personal as unknown as CalDAVClient, name: "personal" },
+				{ client: family as unknown as CalDAVClient, name: "family" },
+			])
+		);
+
+		const result = await list(window);
+
+		expect(result.content).toHaveLength(1);
+		expect(JSON.parse(result.content[0].text)).toEqual([
+			expect.objectContaining({
+				account: "family",
+				calendar: "School",
+				calendarUrl: "https://family.example.org/dav/school/",
+				uid: "early",
+			}),
+			expect.objectContaining({
+				account: "personal",
+				calendar: "Sam",
+				calendarUrl: "https://cal.example.com/dav/sam/",
+				uid: "late",
+			}),
+		]);
+		expect(personal.getEvents).not.toHaveBeenCalledWith(
+			"/dav/tasks/",
+			expect.anything()
+		);
+	});
+
+	it("names its account when several are configured and a calendarUrl is given", async () => {
+		const personal = client("https://cal.example.com", [], {});
+		const family = client(
+			"https://family.example.org",
+			[calendar("/dav/school/", "School")],
+			{ "/dav/school/": [event("exam", "2026-03-02T09:00:00Z")] }
+		);
+		const list = handler(
+			new Accounts([
+				{ client: personal as unknown as CalDAVClient, name: "personal" },
+				{ client: family as unknown as CalDAVClient, name: "family" },
+			])
+		);
+
+		const result = await list({
+			...window,
+			calendarUrl: "https://family.example.org/dav/school/",
+		});
+
+		expect(JSON.parse(result.content[0].text)).toEqual([
+			expect.objectContaining({
+				account: "family",
+				calendar: "School",
+				calendarUrl: "https://family.example.org/dav/school/",
+				uid: "exam",
+			}),
+		]);
+	});
+
+	it("names an account that could not be listed and still returns the others", async () => {
+		const personal = client("https://cal.example.com", [], {});
+		personal.getCalendars.mockRejectedValue(new Error("401 Unauthorized"));
+		const family = client(
+			"https://family.example.org",
+			[calendar("/dav/school/", "School")],
+			{ "/dav/school/": [event("exam", "2026-03-02T09:00:00Z")] }
+		);
+		const list = handler(
+			new Accounts([
+				{ client: personal as unknown as CalDAVClient, name: "personal" },
+				{ client: family as unknown as CalDAVClient, name: "family" },
+			])
+		);
+
+		const result = await list(window);
+
+		expect(JSON.parse(result.content[0].text)).toEqual([
+			expect.objectContaining({ account: "family", uid: "exam" }),
+		]);
+		expect(result.content[1]?.text).toBe(
+			"Could not list the calendars of account personal: 401 Unauthorized"
+		);
+	});
+
+	it("names a calendar that could not be read and still returns the others", async () => {
+		const only = client(
+			"https://cal.example.com",
+			[calendar("/dav/sam/", "Sam"), calendar("/dav/school/", "School")],
+			{
+				"/dav/sam/": [event("dentist", "2026-03-02T09:00:00Z")],
+				"/dav/school/": new Error("403 Forbidden"),
+			}
+		);
+		const list = handler(singleAccount(only as unknown as CalDAVClient));
+
+		const result = await list(window);
+
+		expect(JSON.parse(result.content[0].text)).toEqual([
+			expect.objectContaining({ calendar: "Sam", uid: "dentist" }),
+		]);
+		expect(result.content[1]?.text).toBe(
+			"Could not list the events of calendar School (https://cal.example.com/dav/school/): 403 Forbidden"
+		);
+	});
+
+	it("fails when no calendar could be read", async () => {
+		const only = client(
+			"https://cal.example.com",
+			[calendar("/dav/sam/", "Sam")],
+			{ "/dav/sam/": new Error("403 Forbidden") }
+		);
+		const list = handler(singleAccount(only as unknown as CalDAVClient));
+
+		await expect(list(window)).rejects.toThrow("403 Forbidden");
 	});
 });
