@@ -1,3 +1,9 @@
+# [2.5.0](https://github.com/langmail/caldav-mcp/compare/v2.4.0...v2.5.0) (2026-12-07)
+
+### Features
+
+* limit what the agent may do with access levels ([#277](https://github.com/langmail/caldav-mcp/issues/277)) ([5409042](https://github.com/langmail/caldav-mcp/commit/54090421d09ebe755b70844896ac653f7c15cac5)), closes [#272](https://github.com/langmail/caldav-mcp/issues/272)
+
 # [2.4.0](https://github.com/langmail/caldav-mcp/compare/v2.3.0...v2.4.0) (2026-12-07)
 
 ### Features
