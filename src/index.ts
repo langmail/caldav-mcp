@@ -20,8 +20,7 @@ function listeningUrl(server: Server): string {
 function shutDownOnSignals(server: Server) {
 	const shutdown = () => {
 		server.close(() => process.exit(0));
-		// closeIdleConnections only exists from Node 18.2; engines allows 18.0.
-		server.closeIdleConnections?.();
+		server.closeIdleConnections();
 	};
 	process.once("SIGINT", shutdown);
 	process.once("SIGTERM", shutdown);
