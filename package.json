@@ -1,6 +1,6 @@
 {
 	"name": "caldav-mcp",
-	"version": "2.5.0",
+	"version": "2.5.1",
 	"description": "CalDAV MCP server: gives your AI agent the events and tasks of your CalDAV calendars.",
 	"keywords": [
 		"mcp",

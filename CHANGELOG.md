@@ -1,3 +1,9 @@
+## [2.5.1](https://github.com/langmail/caldav-mcp/compare/v2.5.0...v2.5.1) (2026-12-07)
+
+### Bug Fixes
+
+* start and list the tools without a CalDAV account ([#284](https://github.com/langmail/caldav-mcp/issues/284)) ([61818cd](https://github.com/langmail/caldav-mcp/commit/61818cd94e28814f6de9e0c29ef88a0c8b6c545f)), closes [#249](https://github.com/langmail/caldav-mcp/issues/249)
+
 # [2.5.0](https://github.com/langmail/caldav-mcp/compare/v2.4.0...v2.5.0) (2026-12-07)
 
 ### Features
