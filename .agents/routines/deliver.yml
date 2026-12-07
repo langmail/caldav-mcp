@@ -10,7 +10,7 @@ repository: langmail/caldav-mcp
 sources: [langmail/caldav-mcp]
 environment: env_011CUywMk4cTnnMdaiQdaM31
 model: claude-opus-5-5
-schedule: "CRON_TZ=Europe/Berlin 0 8 * * *"
+schedule: "CRON_TZ=Europe/Berlin 0 2-23/6 * * *"
 triggers:
   - schedule
   - "github: issues.labeled (label ready-for-agent, webhook trigger cc7c8584-6797-4883-abd6-f4791b68121a)"
