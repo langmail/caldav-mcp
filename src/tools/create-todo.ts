@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 import { calendarUrlSchema } from "./calendar-url-schema.js";
@@ -50,7 +50,7 @@ export function registerCreateTodo(accounts: Accounts, server: McpServer) {
 		createTodoDefinition.name,
 		{
 			description: createTodoDefinition.description,
-			inputSchema: createTodoDefinition.inputSchema,
+			inputSchema: z.object(createTodoDefinition.inputSchema),
 			annotations: createTodoDefinition.annotations,
 		},
 		async (args: CreateTodoInput) => {
@@ -72,7 +72,7 @@ export function registerCreateTodo(accounts: Accounts, server: McpServer) {
 			});
 
 			return {
-				content: [{ text: todo.uid, type: "text" }],
+				content: [{ text: todo.uid, type: "text" as const }],
 			};
 		}
 	);

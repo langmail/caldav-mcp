@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { AccessLevel } from "../access.js";
 import { noSendNote, refuseAttendees } from "../access.js";
@@ -91,7 +91,7 @@ export function registerCreateEvent(
 			description:
 				createEventDefinition.description +
 				noSendNote(access, "an event with attendees"),
-			inputSchema: createEventDefinition.inputSchema,
+			inputSchema: z.object(createEventDefinition.inputSchema),
 			annotations: createEventDefinition.annotations,
 		},
 		async (args: CreateEventInput) => {
@@ -146,7 +146,7 @@ export function registerCreateEvent(
 			});
 
 			return {
-				content: [{ text: event.uid, type: "text" }],
+				content: [{ text: event.uid, type: "text" as const }],
 			};
 		}
 	);

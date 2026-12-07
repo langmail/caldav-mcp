@@ -1,8 +1,14 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer as createHttpServer } from "node:http";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { NodeIncomingMessageLike } from "@modelcontextprotocol/node";
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import type { McpServer } from "@modelcontextprotocol/server";
+import {
+	createMcpHandler,
+	isLegacyRequest,
+	WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import type { HttpConfig } from "./http-config.js";
 import { isLoopbackHost } from "./http-config.js";
 
@@ -85,39 +91,72 @@ function rejectRequest(
 	return false;
 }
 
-async function handleMcp(
-	req: IncomingMessage,
-	res: ServerResponse,
+function internalError(): Response {
+	return Response.json(
+		{
+			error: { code: JSONRPC_INTERNAL_ERROR, message: "Internal server error" },
+			id: null,
+			jsonrpc: "2.0",
+		},
+		{ status: 500 }
+	);
+}
+
+/**
+ * Serves one 2025-era request (no per-request `_meta` envelope, such as
+ * `initialize`) statelessly with a JSON answer, as before SDK v2. The SDK's
+ * own legacy fallback would answer over SSE instead.
+ */
+async function serveLegacy(
+	request: Request,
 	createServer: () => McpServer
-) {
+): Promise<Response> {
 	try {
 		// A stateless transport and an McpServer each serve one request only.
 		const mcpServer = createServer();
-		const transport = new StreamableHTTPServerTransport({
+		const transport = new WebStandardStreamableHTTPServerTransport({
 			enableJsonResponse: true,
 		});
-		res.on("close", () => {
+		await mcpServer.connect(transport);
+		const teardown = () => {
 			transport.close();
 			mcpServer.close();
-		});
-		await mcpServer.connect(transport);
-		await transport.handleRequest(req, res);
+		};
+		// A client that gives up on a slow CalDAV call frees its server at once.
+		request.signal.addEventListener("abort", teardown, { once: true });
+		try {
+			return await transport.handleRequest(request);
+		} finally {
+			request.signal.removeEventListener("abort", teardown);
+			teardown();
+		}
 	} catch (error) {
 		console.error("caldav-mcp: request failed:", error);
-		if (!res.headersSent) {
-			res.writeHead(500, { "Content-Type": "application/json" });
-			res.end(
-				JSON.stringify({
-					error: {
-						code: JSONRPC_INTERNAL_ERROR,
-						message: "Internal server error",
-					},
-					id: null,
-					jsonrpc: "2.0",
-				})
-			);
-		}
+		return internalError();
 	}
+}
+
+/**
+ * Answers MCP requests on Node's http server: 2026-07-28 requests go to the
+ * SDK's per-request handler, 2025-era ones to serveLegacy.
+ */
+function mcpHandler(createServer: () => McpServer) {
+	const modern = createMcpHandler(() => createServer(), {
+		legacy: "reject",
+		onerror: (error) => console.error("caldav-mcp: request failed:", error),
+	});
+	const handle = toNodeHandler(
+		{
+			fetch: async (request) =>
+				(await isLegacyRequest(request))
+					? serveLegacy(request, createServer)
+					: modern.fetch(request),
+		},
+		{
+			onerror: (error) => console.error("caldav-mcp: request failed:", error),
+		}
+	);
+	return { close: () => modern.close(), handle };
 }
 
 /**
@@ -128,6 +167,7 @@ export function startHttpServer(
 	config: HttpConfig,
 	createServer: () => McpServer
 ): Promise<Server> {
+	const mcp = mcpHandler(createServer);
 	const server = createHttpServer((req, res) => {
 		const pathname = pathnameOf(req.url);
 		if (pathname === null) {
@@ -149,9 +189,20 @@ export function startHttpServer(
 			return;
 		}
 		if (!rejectRequest(req, res, config)) {
-			handleMcp(req, res, createServer);
+			// The SDK types `method` as `string` without `| undefined`, which
+			// exactOptionalPropertyTypes rejects; Node sets it on every request.
+			mcp.handle(req as NodeIncomingMessageLike, res);
 		}
 	});
+
+	// server.close() waits for open connections, and a 2026-07-28 client's
+	// subscriptions/listen stream stays open until the client leaves: end
+	// those streams (and in-flight 2026-07-28 calls) first.
+	const closeServer = server.close.bind(server);
+	server.close = (callback) => {
+		mcp.close();
+		return closeServer(callback);
+	};
 
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);

@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { Alarm } from "ts-caldav";
 import { z } from "zod";
 import type { AccessLevel } from "../access.js";
@@ -183,7 +183,7 @@ export function registerUpdateEvent(
 					access,
 					"a change to an event that has attendees, or one that sets or clears `attendees`,"
 				),
-			inputSchema: updateEventDefinition.inputSchema,
+			inputSchema: z.object(updateEventDefinition.inputSchema),
 			annotations: updateEventDefinition.annotations,
 		},
 		async (args: UpdateEventInput) => {
@@ -271,7 +271,7 @@ export function registerUpdateEvent(
 			});
 
 			return {
-				content: [{ text: updated.uid, type: "text" }],
+				content: [{ text: updated.uid, type: "text" as const }],
 			};
 		}
 	);

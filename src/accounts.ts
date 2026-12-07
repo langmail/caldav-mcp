@@ -1,4 +1,4 @@
-import type { CalDAVClient, Calendar, Event } from "ts-caldav";
+import type { CalDAVClient, Calendar } from "ts-caldav";
 import { toAbsoluteUrl, toCalendarPath } from "./tools/caldav-href.js";
 
 interface Account {
@@ -7,7 +7,7 @@ interface Account {
 }
 
 /** The client to use for a calendar, and the calendar path to hand it. */
-interface CalendarTarget {
+export interface CalendarTarget {
 	calendarUrl: string;
 	client: CalDAVClient;
 }
@@ -22,12 +22,15 @@ export interface CalendarLabel {
 	calendarUrl: string;
 }
 
-/** A calendar to read events from, with the label its events carry. */
-interface EventCalendar {
-	/** Its events in the window; rejects when the calendar can't be read. */
-	getEvents: (window: { end: Date; start: Date }) => Promise<Event[]>;
+/** A calendar to read, with the label its entries carry. */
+interface LabelledCalendar {
 	label: CalendarLabel;
+	/** Its client and path; throws for a calendar off the configured server. */
+	target: () => CalendarTarget;
 }
+
+/** The iCalendar components a tool lists. */
+type Component = "VEVENT" | "VTODO";
 
 /** Compares calendar URLs with or without a trailing slash. */
 function sameCalendar(url: string): string {
@@ -46,10 +49,10 @@ function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/** A calendar that takes events, or one whose server named no components. */
-function takesEvents(calendar: Calendar): boolean {
+/** A calendar that takes `component`, or one whose server named none. */
+function takes(calendar: Calendar, component: Component): boolean {
 	const components = calendar.supportedComponents;
-	return components.length === 0 || components.includes("VEVENT");
+	return components.length === 0 || components.includes(component);
 }
 
 /**
@@ -87,24 +90,23 @@ export class Accounts {
 	}
 
 	/**
-	 * Every calendar of every account that takes events, each with the label
-	 * its events carry, and the accounts that could not be listed. All
-	 * accounts failing throws.
+	 * Every calendar of every account that takes `component`, in
+	 * listCalendars order, each with the label its entries carry, and the
+	 * accounts that could not be listed. All accounts failing throws.
 	 */
-	async eventCalendars() {
+	async calendarsTaking(component: Component) {
 		const { listed, failures } = await this.#listAll();
-		const calendars: EventCalendar[] = listed.flatMap(
+		const calendars: LabelledCalendar[] = listed.flatMap(
 			({ account, calendars: all }) =>
-				all.filter(takesEvents).map((calendar) => ({
-					// A calendar off the configured server throws here, which
-					// marks only that calendar as unread.
-					getEvents: async (window) =>
-						await account.client.getEvents(
-							calendarPath(calendar.url, account.client),
-							window
-						),
-					label: this.#label(account, calendar),
-				}))
+				all
+					.filter((calendar) => takes(calendar, component))
+					.map((calendar) => ({
+						label: this.#label(account, calendar),
+						target: () => ({
+							calendarUrl: calendarPath(calendar.url, account.client),
+							client: account.client,
+						}),
+					}))
 		);
 		return { calendars, failures };
 	}

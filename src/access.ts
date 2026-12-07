@@ -13,9 +13,7 @@
 // `isError` result that says why, rather than the SDK's "Tool X disabled",
 // which gives the agent no reason and no next step.
 import { parseArgs } from "node:util";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 
 const ACCESS_LEVELS = ["read-only", "no-send", "everything"] as const;
 
@@ -108,18 +106,18 @@ export function restrictToAccess(server: McpServer, level: AccessLevel): void {
 	// it is installed, so a call to an excluded tool is answered here.
 	const lowLevel = server.server;
 	const setRequestHandler = lowLevel.setRequestHandler.bind(lowLevel);
-	lowLevel.setRequestHandler = ((schema: unknown, handler: unknown) => {
-		if (schema !== CallToolRequestSchema) {
+	lowLevel.setRequestHandler = ((method: unknown, ...rest: unknown[]) => {
+		if (method !== "tools/call") {
 			return (setRequestHandler as (...args: unknown[]) => unknown)(
-				schema,
-				handler
+				method,
+				...rest
 			);
 		}
-		const call = handler as (
+		const call = rest.at(-1) as (
 			request: { params?: { name?: unknown } },
 			extra: unknown
 		) => unknown;
-		return setRequestHandler(CallToolRequestSchema, (request, extra) => {
+		return setRequestHandler("tools/call", (request, extra) => {
 			const { name } = request.params;
 			if (excluded.has(name)) {
 				const result: CallToolResult = {

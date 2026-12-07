@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { AccessLevel } from "../access.js";
 import { noSendNote, refuseAttendees } from "../access.js";
@@ -47,7 +47,7 @@ export function registerDeleteEvent(
 					access,
 					"deleting an event that has attendees, including an invitation the user received,"
 				),
-			inputSchema: deleteEventDefinition.inputSchema,
+			inputSchema: z.object(deleteEventDefinition.inputSchema),
 			annotations: deleteEventDefinition.annotations,
 		},
 		async (args: DeleteEventInput) => {
@@ -70,7 +70,7 @@ export function registerDeleteEvent(
 			await client.deleteEvent(calendarUrl, uid, etag);
 
 			return {
-				content: [{ text: "Event deleted", type: "text" }],
+				content: [{ text: "Event deleted", type: "text" as const }],
 			};
 		}
 	);

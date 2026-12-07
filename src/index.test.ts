@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // Mock all dependencies before any imports
 vi.mock("ts-caldav");
-vi.mock("@modelcontextprotocol/sdk/server/stdio.js");
+vi.mock("@modelcontextprotocol/server/stdio");
 vi.mock("./server.js");
 
 // Records whether stdio mode loads the HTTP stack (SDK streamableHttp and

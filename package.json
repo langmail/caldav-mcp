@@ -1,6 +1,6 @@
 {
 	"name": "caldav-mcp",
-	"version": "2.2.0",
+	"version": "2.3.0",
 	"description": "CalDAV MCP server: gives your AI agent the events and tasks of your CalDAV calendars.",
 	"keywords": [
 		"mcp",
@@ -58,7 +58,8 @@
 		"watch": "tsc --watch"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.26.0",
+		"@modelcontextprotocol/node": "2.1.2",
+		"@modelcontextprotocol/server": "2.4.0",
 		"ical.js": "^2.2.1",
 		"ts-caldav": "^0.4.0",
 		"zod": "^4.4.3"
@@ -67,6 +68,7 @@
 		"@biomejs/biome": "^2.5.15",
 		"@commitlint/cli": "^21.0.0",
 		"@commitlint/config-conventional": "^21.0.0",
+		"@modelcontextprotocol/client": "2.4.0",
 		"@semantic-release/changelog": "^7.0.0",
 		"@semantic-release/git": "^11.0.1",
 		"@semantic-release/github": "^12.0.5",

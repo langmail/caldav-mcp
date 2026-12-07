@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import type { AccessLevel } from "./access.js";
 import { restrictToAccess } from "./access.js";
 import type { Accounts } from "./accounts.js";
