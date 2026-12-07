@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import ICAL from "ical.js";
 import type { Event } from "ts-caldav";
 import { CalDAVClient } from "ts-caldav";

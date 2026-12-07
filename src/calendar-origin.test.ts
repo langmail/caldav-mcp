@@ -1,8 +1,7 @@
 import type { Server } from "node:http";
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { CalDAVClient } from "ts-caldav";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { singleAccount } from "./accounts.js";

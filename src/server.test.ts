@@ -1,5 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import type { CalDAVClient } from "ts-caldav";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { singleAccount } from "./accounts.js";
@@ -154,7 +154,51 @@ describe("createServer", () => {
 
 		expect(result.isError).toBe(true);
 		const [content] = result.content as { text: string; type: string }[];
-		expect(content.text).toContain("at start");
+		expect(content.text).toContain("start: Invalid datetime");
 		expect(content.text).toContain("2026-05-01T09:00:00+02:00");
 	});
+});
+
+describe("serveStdio with createServer", () => {
+	it.each([
+		{ protocolVersion: "2025-11-25", versionNegotiation: undefined },
+		{
+			protocolVersion: "2026-07-28",
+			versionNegotiation: { mode: { pin: "2026-07-28" } },
+		},
+	] as const)(
+		"lists tools and calls list_calendars on $protocolVersion",
+		async ({ protocolVersion, versionNegotiation }) => {
+			const caldav = {
+				baseUrl: "https://dav.example.com",
+				getCalendars: vi
+					.fn()
+					.mockResolvedValue([{ displayName: "Work", url: "/cal/work/" }]),
+			} as unknown as CalDAVClient;
+			const [clientTransport, serverTransport] =
+				InMemoryTransport.createLinkedPair();
+			const stdio = serveStdio(() => createServer(singleAccount(caldav)), {
+				transport: serverTransport,
+			});
+			const mcpClient = new Client(
+				{ name: "test", version: "0.0.0" },
+				versionNegotiation ? { versionNegotiation } : {}
+			);
+			await mcpClient.connect(clientTransport);
+
+			const { tools } = await mcpClient.listTools();
+			const result = (await mcpClient.callTool({
+				arguments: {},
+				name: "list_calendars",
+			})) as { content: { text: string }[] };
+
+			expect(tools).toHaveLength(10);
+			expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
+				{ displayName: "Work", url: "https://dav.example.com/cal/work/" },
+			]);
+			expect(mcpClient.getNegotiatedProtocolVersion()).toBe(protocolVersion);
+			await mcpClient.close();
+			await stdio.close();
+		}
+	);
 });

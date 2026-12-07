@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
@@ -34,7 +34,7 @@ export function registerCompleteTodo(accounts: Accounts, server: McpServer) {
 		completeTodoDefinition.name,
 		{
 			description: completeTodoDefinition.description,
-			inputSchema: completeTodoDefinition.inputSchema,
+			inputSchema: z.object(completeTodoDefinition.inputSchema),
 			annotations: completeTodoDefinition.annotations,
 		},
 		async (args: CompleteTodoInput) => {
@@ -64,7 +64,7 @@ export function registerCompleteTodo(accounts: Accounts, server: McpServer) {
 			});
 
 			return {
-				content: [{ text: updated.uid, type: "text" }],
+				content: [{ text: updated.uid, type: "text" as const }],
 			};
 		}
 	);

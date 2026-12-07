@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
@@ -60,7 +60,7 @@ export function registerUpdateTodo(accounts: Accounts, server: McpServer) {
 		updateTodoDefinition.name,
 		{
 			description: updateTodoDefinition.description,
-			inputSchema: updateTodoDefinition.inputSchema,
+			inputSchema: z.object(updateTodoDefinition.inputSchema),
 			annotations: updateTodoDefinition.annotations,
 		},
 		async (args: UpdateTodoInput) => {
@@ -117,7 +117,7 @@ export function registerUpdateTodo(accounts: Accounts, server: McpServer) {
 			});
 
 			return {
-				content: [{ text: updated.uid, type: "text" }],
+				content: [{ text: updated.uid, type: "text" as const }],
 			};
 		}
 	);

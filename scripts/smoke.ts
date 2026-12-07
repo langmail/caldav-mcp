@@ -1,11 +1,14 @@
 #!/usr/bin/env tsx
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import {
+	Client,
+	StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { hrefFor } from "../src/tools/caldav-href.js";
 
+const PROTOCOL_VERSION = "2026-07-28";
 const ABSOLUTE_URL = /^https?:\/\//u;
 const RRULE_LINE = /^RRULE:(?<rule>.*)$/mu;
 const RRULE_UNTIL = /(?:^|;)UNTIL=(?<until>[^;]*)/u;
@@ -514,7 +517,12 @@ async function connectHttp(client: Client): Promise<() => void> {
 }
 
 async function main() {
-	const client = new Client({ name: "caldav-mcp-smoke", version: "0.0.0" });
+	// Pinned, so a server that only speaks 2025-era MCP fails the run instead of
+	// falling back to initialize; the tests cover 2025-era clients.
+	const client = new Client(
+		{ name: "caldav-mcp-smoke", version: "0.0.0" },
+		{ versionNegotiation: { mode: { pin: PROTOCOL_VERSION } } }
+	);
 	const stopServer =
 		process.env.SMOKE_TRANSPORT === "http"
 			? await connectHttp(client)
@@ -527,7 +535,7 @@ async function main() {
 }
 
 async function runSmoke(client: Client) {
-	log("connected to server");
+	log("connected to server", client.getNegotiatedProtocolVersion());
 
 	const { tools } = await client.listTools();
 	const toolNames = tools.map((t) => t.name).sort();
