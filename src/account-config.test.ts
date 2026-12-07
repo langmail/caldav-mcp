@@ -55,8 +55,37 @@ describe("parseAccountsConfig", () => {
 
 	it("treats a blank CALDAV_ACCOUNTS as unset", () => {
 		expect(
+			parseAccountsConfig({
+				CALDAV_ACCOUNTS: " ",
+				CALDAV_BASE_URL: "https://cal.example.com/dav",
+				CALDAV_PASSWORD: "secret",
+				CALDAV_USERNAME: "alex",
+			})
+		).toEqual([
+			{
+				baseUrl: "https://cal.example.com/dav",
+				password: "secret",
+				username: "alex",
+			},
+		]);
+	});
+
+	it("reads no account when nothing is set", () => {
+		expect(parseAccountsConfig({})).toEqual([]);
+		expect(
+			parseAccountsConfig({
+				CALDAV_ACCOUNTS: "",
+				CALDAV_BASE_URL: "",
+				CALDAV_PASSWORD: "",
+				CALDAV_USERNAME: "",
+			})
+		).toEqual([]);
+	});
+
+	it("names the missing variables of a partly set account", () => {
+		expect(() =>
 			parseAccountsConfig({ CALDAV_ACCOUNTS: " ", CALDAV_USERNAME: "alex" })
-		).toEqual([{ baseUrl: "", password: "", username: "alex" }]);
+		).toThrow("These variables are missing: CALDAV_BASE_URL, CALDAV_PASSWORD.");
 	});
 
 	it("names every missing variable of a named account", () => {

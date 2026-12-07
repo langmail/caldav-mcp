@@ -29,6 +29,10 @@ interface LabelledCalendar {
 	target: () => CalendarTarget;
 }
 
+/** What every tool call fails with when the server has no account. */
+export const NOT_CONFIGURED =
+	"No CalDAV account is configured on this server. Set CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD in the server's environment (or CALDAV_ACCOUNTS with CALDAV_<NAME>_BASE_URL, _USERNAME and _PASSWORD for several accounts), then restart the server.";
+
 /** The iCalendar components a tool lists. */
 type Component = "VEVENT" | "VTODO";
 
@@ -59,6 +63,7 @@ function takes(calendar: Calendar, component: Component): boolean {
  * The configured CalDAV accounts. With one account every calendar URL goes to
  * its client as before. With several, a calendar URL goes to the first
  * account whose calendar list contains it, so tools need no account input.
+ * With none, every method a tool starts with throws NOT_CONFIGURED.
  */
 export class Accounts {
 	readonly #accounts: readonly Account[];
@@ -112,6 +117,7 @@ export class Accounts {
 	}
 
 	async forCalendar(calendarUrl: string): Promise<CalendarTarget> {
+		this.#requireAccount();
 		const [only] = this.#accounts;
 		if (this.#accounts.length === 1 && only) {
 			return {
@@ -160,8 +166,15 @@ export class Accounts {
 		};
 	}
 
+	#requireAccount() {
+		if (this.#accounts.length === 0) {
+			throw new Error(NOT_CONFIGURED);
+		}
+	}
+
 	/** Lists every account, remembering what each one returned. */
 	async #listAll() {
+		this.#requireAccount();
 		const results = await Promise.allSettled(
 			this.#accounts.map(async (account) => {
 				const calendars = (await account.client.getCalendars()).map(

@@ -1,6 +1,9 @@
 import type { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
-import { Accounts, singleAccount } from "./accounts.js";
+import { Accounts, NOT_CONFIGURED, singleAccount } from "./accounts.js";
+
+const ENDS_WITH_NEXT_STEP = /restart the server\.$/u;
+const LANGMAIL = /langmail/iu;
 
 function client(baseUrl: string, paths: string[]) {
 	return {
@@ -161,5 +164,29 @@ describe("Accounts with several accounts", () => {
 		).rejects.toThrow(
 			"No configured account has a calendar at https://other.example.net/dav/cal/. Call list_calendars and pass a calendar's url unchanged."
 		);
+	});
+});
+
+describe("Accounts with no account", () => {
+	const accounts = new Accounts([]);
+
+	it("fails every call a tool starts with, naming the variables to set", async () => {
+		await expect(accounts.listCalendars()).rejects.toThrow(NOT_CONFIGURED);
+		await expect(accounts.calendarsTaking("VEVENT")).rejects.toThrow(
+			NOT_CONFIGURED
+		);
+		await expect(
+			accounts.forCalendar("https://cal.example.com/dav/cal/home/")
+		).rejects.toThrow(NOT_CONFIGURED);
+		for (const variable of [
+			"CALDAV_BASE_URL",
+			"CALDAV_USERNAME",
+			"CALDAV_PASSWORD",
+			"CALDAV_ACCOUNTS",
+		]) {
+			expect(NOT_CONFIGURED).toContain(variable);
+		}
+		expect(NOT_CONFIGURED).toMatch(ENDS_WITH_NEXT_STEP);
+		expect(NOT_CONFIGURED).not.toMatch(LANGMAIL);
 	});
 });

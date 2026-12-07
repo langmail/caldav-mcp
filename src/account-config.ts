@@ -14,10 +14,34 @@ const SETTINGS = [
 ] as const;
 
 /**
+ * The one unnamed account from `CALDAV_BASE_URL`, `CALDAV_USERNAME` and
+ * `CALDAV_PASSWORD`, or none when all three are empty, so the server can
+ * start and list its tools without an account (directories do that).
+ */
+function singleAccountConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
+	const baseUrl = env.CALDAV_BASE_URL || "";
+	const username = env.CALDAV_USERNAME || "";
+	const password = env.CALDAV_PASSWORD || "";
+	const missing = SETTINGS.map(([, suffix]) => `CALDAV_${suffix}`).filter(
+		(variable) => !env[variable]
+	);
+	if (missing.length === SETTINGS.length) {
+		return [];
+	}
+	if (missing.length > 0) {
+		throw new Error(
+			`These variables are missing: ${missing.join(", ")}. Set all of CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD, or none of them to start without an account.`
+		);
+	}
+	return [{ baseUrl, password, username }];
+}
+
+/**
  * Reads the CalDAV accounts from the environment. `CALDAV_ACCOUNTS` names
  * several accounts, each configured by `CALDAV_<NAME>_BASE_URL`, `_USERNAME`
  * and `_PASSWORD`; without it, the plain `CALDAV_BASE_URL`, `CALDAV_USERNAME`
- * and `CALDAV_PASSWORD` form the one unnamed account.
+ * and `CALDAV_PASSWORD` form the one unnamed account. Nothing set means no
+ * account.
  */
 export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 	const names = (env.CALDAV_ACCOUNTS ?? "")
@@ -25,13 +49,7 @@ export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 		.map((name) => name.trim())
 		.filter(Boolean);
 	if (names.length === 0) {
-		return [
-			{
-				baseUrl: env.CALDAV_BASE_URL || "",
-				password: env.CALDAV_PASSWORD || "",
-				username: env.CALDAV_USERNAME || "",
-			},
-		];
+		return singleAccountConfig(env);
 	}
 
 	const seen = new Set<string>();

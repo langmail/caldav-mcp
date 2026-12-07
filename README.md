@@ -207,7 +207,7 @@ The server reads its settings from environment variables, the HTTP transport fro
 | `MCP_AUTH_TOKEN`         | With `--http`, when `MCP_HOST` isn't loopback | _(unset)_           | When set, requests must send `Authorization: Bearer <MCP_AUTH_TOKEN>`; others get `401`. The server refuses to start without it on a non-loopback `MCP_HOST`. |
 | `MCP_ACCESS`             | No                                            | `everything`        | What the agent may do: `read-only`, `no-send` or `everything`; see [Access levels](#access-levels). The `--access` flag wins over it.                         |
 
-At startup the server connects to every configured account and lists its calendars; it exits with the error when one can't be reached.
+At startup the server connects to every configured account and lists its calendars; it exits with the error when one can't be reached, and when only some of `CALDAV_BASE_URL`, `CALDAV_USERNAME` and `CALDAV_PASSWORD` are set. With none of the account variables set it starts anyway and lists its tools, and every tool call fails with an error that names the variables to set.
 
 ### Access levels
 
@@ -508,7 +508,7 @@ Self-host it when you want everything on your own machine: it is free and MIT-li
 We haven't compared them feature by feature, so here is what this one does: events and tasks (VTODO) in one server, several CalDAV accounts at once, stdio or Streamable HTTP with a container image, recurring events expanded into their occurrences, whole-day events as plain dates, reminders on events and tasks, and organizers and attendees on events. Its [tool docs](#tools) are generated from the code, and every change runs the smoke tests against a real CalDAV server.
 
 **Does it work without an account configured?**
-No. It connects to every configured account at startup and exits when one can't be reached.
+It starts and lists its tools, so directories and clients can show them, but every tool call fails with an error that names the variables to set until you configure an account and restart it.
 
 Also from Langmail: [carddav-mcp](https://github.com/langmail/carddav-mcp) for contacts, [imap-mcp](https://github.com/langmail/imap-mcp) for mail, and [langmail-mcp](https://github.com/langmail/langmail-mcp) for the hosted Langmail.
 
