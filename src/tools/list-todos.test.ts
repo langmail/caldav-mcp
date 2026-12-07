@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CalDAVClient, Todo } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
-import { singleAccount } from "../accounts.js";
+import { Accounts, singleAccount } from "../accounts.js";
 import {
 	compareTodos,
 	listTodosDefinition,
@@ -16,7 +16,7 @@ function todo(partial: Partial<Todo> & { uid: string; summary: string }): Todo {
 }
 
 type ToolHandler = (params: {
-	calendarUrl: string;
+	calendarUrl?: string;
 	status?: string;
 	due_before?: string;
 	due_after?: string;
@@ -228,5 +228,207 @@ describe("listTodosDefinition.inputSchema", () => {
 			"2026-11-27T08:00:00.000Z",
 		]);
 		expect(out.todos.find((t) => t.uid === "n")?.reminders).toEqual([]);
+	});
+});
+
+describe("registerListTodos names each task's calendar", () => {
+	function calendar(url: string, displayName: string, components = ["VTODO"]) {
+		return { displayName, supportedComponents: components, url };
+	}
+
+	/** A client whose calendars return the tasks listed for their path. */
+	function client(
+		baseUrl: string,
+		calendars: ReturnType<typeof calendar>[],
+		todos: Record<string, Todo[] | Error>
+	) {
+		return {
+			baseUrl,
+			getCalendars: vi.fn().mockResolvedValue(calendars),
+			getTodos: vi.fn((path: string) => {
+				const found = todos[path];
+				return found instanceof Error
+					? Promise.reject(found)
+					: Promise.resolve(found ?? []);
+			}),
+		};
+	}
+
+	function handler(accounts: Accounts): ToolHandler {
+		const { server, getHandler } = makeServer();
+		registerListTodos(accounts, server);
+		const h = getHandler();
+		if (!h) {
+			throw new Error("handler not registered");
+		}
+		return h;
+	}
+
+	const open = (uid: string, sortOrder?: number) =>
+		todo({ sortOrder, status: "NEEDS-ACTION", summary: uid, uid });
+
+	it("adds the calendar's name and listed url to every task", async () => {
+		const only = client(
+			"https://cal.example.com",
+			[calendar("/dav/chores/", "Chores")],
+			{ "/dav/chores/": [open("milk")] }
+		);
+		const list = handler(singleAccount(only as unknown as CalDAVClient));
+
+		const out = parse(
+			await list({ calendarUrl: "https://cal.example.com/dav/chores/" })
+		);
+
+		expect(out.todos).toEqual([
+			expect.objectContaining({
+				calendar: "Chores",
+				calendarUrl: "https://cal.example.com/dav/chores/",
+				uid: "milk",
+			}),
+		]);
+		expect(out.todos[0]).not.toHaveProperty("account");
+	});
+
+	it("without calendarUrl lists every task calendar of every account, grouped by calendar", async () => {
+		const personal = client(
+			"https://cal.example.com",
+			[
+				calendar("/dav/chores/", "Chores"),
+				calendar("/dav/work/", "Work", ["VEVENT"]),
+				calendar("/dav/both/", "Both", ["VEVENT", "VTODO"]),
+			],
+			{
+				"/dav/both/": [open("b1")],
+				"/dav/chores/": [open("c2", 2), open("c1", 1)],
+				"/dav/work/": [open("never")],
+			}
+		);
+		const family = client(
+			"https://family.example.org",
+			[calendar("/dav/school/", "School")],
+			{
+				"/dav/school/": [
+					open("s1", 0),
+					todo({ status: "COMPLETED", summary: "done", uid: "done" }),
+				],
+			}
+		);
+		const list = handler(
+			new Accounts([
+				{ client: personal as unknown as CalDAVClient, name: "personal" },
+				{ client: family as unknown as CalDAVClient, name: "family" },
+			])
+		);
+
+		const result = await list({});
+		const out = parse(result);
+
+		// The event-only calendar is never read, and sortOrder 0 in School does
+		// not move its task ahead of another calendar's.
+		expect(personal.getTodos).not.toHaveBeenCalledWith(
+			"/dav/work/",
+			expect.anything()
+		);
+		expect(out.todos).toEqual([
+			expect.objectContaining({
+				account: "personal",
+				calendar: "Chores",
+				uid: "c1",
+			}),
+			expect.objectContaining({
+				account: "personal",
+				calendar: "Chores",
+				uid: "c2",
+			}),
+			expect.objectContaining({
+				account: "personal",
+				calendar: "Both",
+				uid: "b1",
+			}),
+			expect.objectContaining({
+				account: "family",
+				calendar: "School",
+				calendarUrl: "https://family.example.org/dav/school/",
+				uid: "s1",
+			}),
+		]);
+		expect(out.total).toBe(4);
+		expect(result.content).toHaveLength(1);
+	});
+
+	it("pages across a calendar boundary and counts every calendar's tasks", async () => {
+		const only = client(
+			"https://cal.example.com",
+			[calendar("/dav/a/", "A"), calendar("/dav/b/", "B")],
+			{
+				"/dav/a/": [open("a1", 1), open("a2", 2)],
+				"/dav/b/": [open("b1", 1), open("b2", 2)],
+			}
+		);
+		const list = handler(singleAccount(only as unknown as CalDAVClient));
+
+		const out = parse(await list({ limit: 2, offset: 1 }));
+
+		expect(out.todos.map((t) => t.uid)).toEqual(["a2", "b1"]);
+		expect(out).toMatchObject({ limit: 2, offset: 1, total: 4 });
+	});
+
+	it("names an account that could not be listed and still returns the others", async () => {
+		const personal = client("https://cal.example.com", [], {});
+		personal.getCalendars.mockRejectedValue(new Error("401 Unauthorized"));
+		const family = client(
+			"https://family.example.org",
+			[calendar("/dav/school/", "School")],
+			{ "/dav/school/": [open("homework")] }
+		);
+		const list = handler(
+			new Accounts([
+				{ client: personal as unknown as CalDAVClient, name: "personal" },
+				{ client: family as unknown as CalDAVClient, name: "family" },
+			])
+		);
+
+		const result = await list({});
+
+		expect(parse(result).todos).toEqual([
+			expect.objectContaining({ account: "family", uid: "homework" }),
+		]);
+		expect(result.content[1]?.text).toBe(
+			"Could not list the calendars of account personal: 401 Unauthorized"
+		);
+		expect(result.content).toHaveLength(2);
+	});
+
+	it("names a calendar that could not be read and still returns the others", async () => {
+		const only = client(
+			"https://cal.example.com",
+			[calendar("/dav/chores/", "Chores"), calendar("/dav/school/", "School")],
+			{
+				"/dav/chores/": [open("milk")],
+				"/dav/school/": new Error("403 Forbidden"),
+			}
+		);
+		const list = handler(singleAccount(only as unknown as CalDAVClient));
+
+		const result = await list({});
+
+		expect(parse(result).todos).toEqual([
+			expect.objectContaining({ calendar: "Chores", uid: "milk" }),
+		]);
+		expect(result.content[1]?.text).toBe(
+			"Could not list the tasks of calendar School (https://cal.example.com/dav/school/): 403 Forbidden"
+		);
+		expect(result.content).toHaveLength(2);
+	});
+
+	it("fails when no calendar could be read", async () => {
+		const only = client(
+			"https://cal.example.com",
+			[calendar("/dav/chores/", "Chores")],
+			{ "/dav/chores/": new Error("403 Forbidden") }
+		);
+		const list = handler(singleAccount(only as unknown as CalDAVClient));
+
+		await expect(list({})).rejects.toThrow("403 Forbidden");
 	});
 });
