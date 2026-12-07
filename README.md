@@ -188,6 +188,8 @@ To build the image yourself instead, run `docker build -t caldav-mcp .` and use 
 
 The image binds to `0.0.0.0:3000` (or the port in `MCP_PORT`/`PORT`), serves `POST /mcp`, and reports its health from `GET /health`. Because it listens on all interfaces, `MCP_AUTH_TOKEN` is required: without it the container exits at startup.
 
+To run the server in a container over stdio instead, build `Dockerfile.stdio`, which is not published: `docker build -f Dockerfile.stdio -t caldav-mcp-stdio .`, then start it with `docker run -i --rm` and the `CALDAV_*` variables.
+
 ## Configuration
 
 The server reads its settings from environment variables, the HTTP transport from the `--http` flag, and the [access level](#access-levels) from `--access` or `MCP_ACCESS`.
