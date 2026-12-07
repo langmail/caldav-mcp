@@ -118,11 +118,17 @@ async function serveLegacy(
 			enableJsonResponse: true,
 		});
 		await mcpServer.connect(transport);
+		const teardown = () => {
+			transport.close();
+			mcpServer.close();
+		};
+		// A client that gives up on a slow CalDAV call frees its server at once.
+		request.signal.addEventListener("abort", teardown, { once: true });
 		try {
 			return await transport.handleRequest(request);
 		} finally {
-			await transport.close();
-			await mcpServer.close();
+			request.signal.removeEventListener("abort", teardown);
+			teardown();
 		}
 	} catch (error) {
 		console.error("caldav-mcp: request failed:", error);
@@ -139,7 +145,7 @@ function mcpHandler(createServer: () => McpServer) {
 		legacy: "reject",
 		onerror: (error) => console.error("caldav-mcp: request failed:", error),
 	});
-	return toNodeHandler(
+	const handle = toNodeHandler(
 		{
 			fetch: async (request) =>
 				(await isLegacyRequest(request))
@@ -150,6 +156,7 @@ function mcpHandler(createServer: () => McpServer) {
 			onerror: (error) => console.error("caldav-mcp: request failed:", error),
 		}
 	);
+	return { close: () => modern.close(), handle };
 }
 
 /**
@@ -160,7 +167,7 @@ export function startHttpServer(
 	config: HttpConfig,
 	createServer: () => McpServer
 ): Promise<Server> {
-	const handleMcp = mcpHandler(createServer);
+	const mcp = mcpHandler(createServer);
 	const server = createHttpServer((req, res) => {
 		const pathname = pathnameOf(req.url);
 		if (pathname === null) {
@@ -184,9 +191,18 @@ export function startHttpServer(
 		if (!rejectRequest(req, res, config)) {
 			// The SDK types `method` as `string` without `| undefined`, which
 			// exactOptionalPropertyTypes rejects; Node sets it on every request.
-			handleMcp(req as NodeIncomingMessageLike, res);
+			mcp.handle(req as NodeIncomingMessageLike, res);
 		}
 	});
+
+	// server.close() waits for open connections, and a 2026-07-28 client's
+	// subscriptions/listen stream stays open until the client leaves: end
+	// those streams (and in-flight 2026-07-28 calls) first.
+	const closeServer = server.close.bind(server);
+	server.close = (callback) => {
+		mcp.close();
+		return closeServer(callback);
+	};
 
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);

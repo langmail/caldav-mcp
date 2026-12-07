@@ -160,6 +160,19 @@ function initialize(port: number, headers: Record<string, string> = {}) {
 	});
 }
 
+describe("startHttpServer shutdown", () => {
+	it("closes while a 2026-07-28 client holds a subscriptions/listen stream", async () => {
+		const { port, server } = await start(TOKEN);
+		const client = await connect(port, TOKEN, ERAS[1].versionNegotiation);
+		const subscription = await client.listen({ toolsListChanged: true });
+
+		await stop(server);
+
+		expect(await subscription.closed).not.toBe("local");
+		await client.close();
+	});
+});
+
 describe("startHttpServer with a token", () => {
 	let server: Server;
 	let port: number;
