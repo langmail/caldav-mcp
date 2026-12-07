@@ -1,3 +1,9 @@
+# [2.4.0](https://github.com/langmail/caldav-mcp/compare/v2.3.0...v2.4.0) (2026-12-07)
+
+### Features
+
+* speak MCP 2026-07-28 by moving to the TypeScript SDK v2 ([#276](https://github.com/langmail/caldav-mcp/issues/276)) ([128d4cb](https://github.com/langmail/caldav-mcp/commit/128d4cb54a1c38f662f949333aa121d5df90cafb)), closes [#271](https://github.com/langmail/caldav-mcp/issues/271)
+
 # [2.3.0](https://github.com/langmail/caldav-mcp/compare/v2.2.0...v2.3.0) (2026-12-07)
 
 ### Features
