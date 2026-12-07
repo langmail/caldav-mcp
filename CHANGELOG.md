@@ -1,3 +1,9 @@
+# [2.3.0](https://github.com/langmail/caldav-mcp/compare/v2.2.0...v2.3.0) (2026-12-07)
+
+### Features
+
+* **tools:** name each task's list in list_todos and list all task lists in one call ([#268](https://github.com/langmail/caldav-mcp/issues/268)) ([2395310](https://github.com/langmail/caldav-mcp/commit/239531037ee0f7f971d7a3d1968f034989b3ebd2)), closes [#265](https://github.com/langmail/caldav-mcp/issues/265) [#266](https://github.com/langmail/caldav-mcp/issues/266)
+
 # [2.2.0](https://github.com/langmail/caldav-mcp/compare/v2.1.0...v2.2.0) (2026-12-07)
 
 ### Bug Fixes
