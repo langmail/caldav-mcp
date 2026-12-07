@@ -14,8 +14,11 @@ vi.mock("./http-server.js", () => {
 });
 
 describe("MCP Server Console Output", () => {
-	let consoleLogSpy: ReturnType<typeof vi.spyOn>;
-	let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+	// Vitest clears mock calls before each test (clearMocks defaults to true),
+	// so the spies' calls from beforeAll are copied here before the tests run.
+	let consoleLogCalls: unknown[][];
+	let consoleErrorCalls: unknown[][];
+	let exitCalls: unknown[][];
 
 	beforeAll(async () => {
 		// Setup environment variables
@@ -24,13 +27,15 @@ describe("MCP Server Console Output", () => {
 		process.env.CALDAV_PASSWORD = "testpassword";
 
 		// Create spies before importing the module
-		consoleLogSpy = vi
+		const consoleLogSpy = vi
 			.spyOn(console, "log")
 			.mockImplementation(() => undefined);
-		consoleErrorSpy = vi
+		const consoleErrorSpy = vi
 			.spyOn(console, "error")
 			.mockImplementation(() => undefined);
-		vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+		const exitSpy = vi
+			.spyOn(process, "exit")
+			.mockImplementation(() => undefined as never);
 
 		// Mock successful CalDAV client
 		const { CalDAVClient } = await import("ts-caldav");
@@ -54,13 +59,17 @@ describe("MCP Server Console Output", () => {
 
 		// Wait a bit for async operations
 		await new Promise((resolve) => setTimeout(resolve, 100));
+
+		consoleLogCalls = [...consoleLogSpy.mock.calls];
+		consoleErrorCalls = [...consoleErrorSpy.mock.calls];
+		exitCalls = [...exitSpy.mock.calls];
 	});
 
 	it("should not write to console in success case", () => {
-		// The main assertion: in a success case, there should be no console output
-		// This test will FAIL if console.log or console.error is called
-		expect(consoleLogSpy).not.toHaveBeenCalled();
-		expect(consoleErrorSpy).not.toHaveBeenCalled();
+		// stdout carries the MCP protocol in stdio mode, and a successful start
+		// has nothing to report on stderr.
+		expect(consoleLogCalls).toEqual([]);
+		expect(consoleErrorCalls).toEqual([]);
 	});
 
 	it("does not load the HTTP server module in stdio mode", () => {
@@ -68,8 +77,7 @@ describe("MCP Server Console Output", () => {
 	});
 
 	it("MCP server was initialized successfully", () => {
-		// This test passes if the server started without errors
-		// The fact that we reached this point means the server initialized
-		expect(consoleErrorSpy).not.toHaveBeenCalled();
+		// main() exits on any startup failure.
+		expect(exitCalls).toEqual([]);
 	});
 });
