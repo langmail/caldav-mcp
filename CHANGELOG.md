@@ -1,3 +1,9 @@
+# [2.6.0](https://github.com/langmail/caldav-mcp/compare/v2.5.1...v2.6.0) (2026-12-08)
+
+### Features
+
+* add Dockerfile.stdio for directories that run the server over stdio ([#288](https://github.com/langmail/caldav-mcp/issues/288)) ([272d403](https://github.com/langmail/caldav-mcp/commit/272d403296a83ad77d7a8ea0e1482556ab0702ac)), closes [#282](https://github.com/langmail/caldav-mcp/issues/282)
+
 ## [2.5.1](https://github.com/langmail/caldav-mcp/compare/v2.5.0...v2.5.1) (2026-12-07)
 
 ### Bug Fixes
