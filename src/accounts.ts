@@ -1,7 +1,16 @@
 import type { CalDAVClient, Calendar } from "ts-caldav";
-import { toAbsoluteUrl, toCalendarPath } from "./tools/caldav-href.js";
+import {
+	redactCredentials,
+	toAbsoluteUrl,
+	toCalendarPath,
+} from "./tools/caldav-href.js";
 
 interface Account {
+	/**
+	 * Clients for the account's `CALDAV_*_CALENDAR_HOMES`: extra calendar homes
+	 * or single calendars outside its own home, all with its credentials.
+	 */
+	calendarHomes?: readonly CalDAVClient[] | undefined;
 	client: CalDAVClient;
 	name?: string | undefined;
 }
@@ -59,6 +68,13 @@ function takes(calendar: Calendar, component: Component): boolean {
 	return components.length === 0 || components.includes(component);
 }
 
+/** Names an account's own calendar home in a failure. */
+function ownHome(account: Account): string {
+	return account.name === undefined
+		? "in the account's calendar home"
+		: `of account ${account.name}`;
+}
+
 /**
  * The configured CalDAV accounts. With one account every calendar URL goes to
  * its client as before. With several, a calendar URL goes to the first
@@ -76,8 +92,9 @@ export class Accounts {
 
 	/**
 	 * Every account's calendars with absolute URLs, tagged with `account` when
-	 * there are several, and the accounts that could not be listed. One
-	 * unreachable account doesn't hide the others; all of them failing throws.
+	 * there are several, and the calendars that could not be listed. One
+	 * unreachable account or calendar home doesn't hide the others; all of
+	 * them failing throws.
 	 */
 	async listCalendars() {
 		const { listed, failures } = await this.#listAll();
@@ -172,39 +189,82 @@ export class Accounts {
 		}
 	}
 
-	/** Lists every account, remembering what each one returned. */
+	/**
+	 * Lists every account, remembering what each one returned. One unreachable
+	 * account or calendar home doesn't hide the others; all of them failing
+	 * throws.
+	 */
 	async #listAll() {
 		this.#requireAccount();
-		const results = await Promise.allSettled(
-			this.#accounts.map(async (account) => {
-				const calendars = (await account.client.getCalendars()).map(
-					(calendar) => ({
-						...calendar,
-						url: absolute(calendar.url, account.client),
-					})
-				);
-				this.#remember(account, calendars);
-				return { account, calendars };
-			})
+		const results = await Promise.all(
+			this.#accounts.map((account) => this.#list(account))
 		);
-		const listed = results.flatMap((result) =>
-			result.status === "fulfilled" ? [result.value] : []
-		);
-		const failures = results.flatMap((result, i) =>
-			result.status === "rejected"
-				? [{ account: this.#accounts[i]?.name, error: result.reason }]
-				: []
-		);
-		const [first] = failures;
-		if (first && failures.length === results.length) {
-			throw first.error;
+		const sources = results.reduce((sum, result) => sum + result.sources, 0);
+		const errors = results.flatMap((result) => result.errors);
+		const [first] = errors;
+		if (first !== undefined && errors.length === sources) {
+			throw first;
 		}
 		return {
-			failures: failures.map(
-				({ account, error }) =>
-					`Could not list the calendars of account ${account}: ${message(error)}`
-			),
-			listed,
+			failures: results.flatMap((result) => result.failures),
+			listed: results.map((result, i) => ({
+				account: this.#accounts[i] as Account,
+				calendars: result.calendars,
+			})),
+		};
+	}
+
+	/**
+	 * Lists one account: its own calendar home, then its extra calendar homes,
+	 * each calendar once, with absolute URLs.
+	 */
+	async #list(account: Account) {
+		const clients = [account.client, ...(account.calendarHomes ?? [])];
+		const results = await Promise.allSettled(
+			clients.map((client) => client.getCalendars())
+		);
+		const calendars = new Map<string, Calendar>();
+		const errors: unknown[] = [];
+		const failures: string[] = [];
+		results.forEach((result, i) => {
+			const client = clients[i] as CalDAVClient;
+			// Printed to the model, so never as configured: an entry may carry
+			// a userinfo that this code did not store.
+			const home = redactCredentials(client.calendarHome ?? "");
+			if (result.status === "rejected") {
+				errors.push(result.reason);
+				const reason = message(result.reason);
+				const where =
+					i === 0
+						? ownHome(account)
+						: `at ${home}${this.#accounts.length > 1 ? ` of account ${account.name}` : ""}`;
+				failures.push(`Could not list the calendars ${where}: ${reason}`);
+				return;
+			}
+			// An extra entry that finds nothing is a configuration error: a home
+			// that holds no calendars, or a collection that is not a calendar.
+			if (i > 0 && result.value.length === 0) {
+				failures.push(
+					`No calendars found at ${home}: a calendar home holds calendars, and a single calendar supports events or tasks.`
+				);
+				return;
+			}
+			for (const calendar of result.value) {
+				const url = absolute(calendar.url, client);
+				if (!calendars.has(sameCalendar(url))) {
+					calendars.set(sameCalendar(url), { ...calendar, url });
+				}
+			}
+		});
+		// A failing home keeps the calendars it answered with last time, so
+		// routing still works while the server has a bad minute.
+		const previous = errors.length > 0 ? this.#known.get(account) : undefined;
+		this.#known.set(account, new Map([...(previous ?? []), ...calendars]));
+		return {
+			calendars: [...calendars.values()],
+			errors,
+			failures,
+			sources: clients.length,
 		};
 	}
 
@@ -228,15 +288,6 @@ export class Accounts {
 	/** Keeps an account's last known calendars when it doesn't answer. */
 	async #refresh() {
 		await this.#listAll().catch(() => undefined);
-	}
-
-	#remember(account: Account, calendars: Calendar[]) {
-		this.#known.set(
-			account,
-			new Map(
-				calendars.map((calendar) => [sameCalendar(calendar.url), calendar])
-			)
-		);
 	}
 }
 

@@ -40,6 +40,13 @@
 					"isSecret": true
 				},
 				{
+					"name": "CALDAV_CALENDAR_HOMES",
+					"description": "Optional comma-separated URLs or paths on the account's server: calendar homes or single calendars outside the account's own calendar home, such as calendars another principal shares with it (use CALDAV_<NAME>_CALENDAR_HOMES with CALDAV_ACCOUNTS)",
+					"isRequired": false,
+					"format": "string",
+					"isSecret": false
+				},
+				{
 					"name": "CALDAV_ACCOUNTS",
 					"description": "Optional comma-separated account names (e.g. personal,family) to serve several CalDAV accounts; each needs CALDAV_<NAME>_BASE_URL, _USERNAME and _PASSWORD, and the three variables above are then ignored",
 					"isRequired": false,

@@ -17,6 +17,45 @@ export function hrefFor(calendarUrl: string, uid: string): string {
 }
 
 /**
+ * Matches `user:password@` after an authority marker (`//`), and a bare
+ * `user:password@` at the start. The match is greedy, so it ends at the last
+ * `@`, as the URL parser does and a password containing `@` needs.
+ */
+const AUTHORITY_CREDENTIALS =
+	/^(?<authority>(?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#\\]*@/iu;
+const BARE_CREDENTIALS = /^[^/?#\\]*@/u;
+
+function stripCredentials(value: string): string {
+	if (AUTHORITY_CREDENTIALS.test(value)) {
+		return value.replace(AUTHORITY_CREDENTIALS, "$<authority>");
+	}
+	return BARE_CREDENTIALS.test(value)
+		? value.replace(BARE_CREDENTIALS, "")
+		: value;
+}
+
+/**
+ * Drops `user:password@` from a URL-shaped string and changes nothing else.
+ * Its callers print the result to an operator or hand it to the model, so a
+ * URL that carries credentials must never be echoed as written: a rejected
+ * entry would otherwise leak the secret it carries.
+ */
+export function redactCredentials(value: string): string {
+	const stripped = stripCredentials(value);
+	try {
+		const url = new URL(stripped);
+		if (url.username || url.password) {
+			url.username = "";
+			url.password = "";
+			return url.toString();
+		}
+	} catch {
+		// Not an absolute URL: the string forms above are all there is to strip.
+	}
+	return stripped;
+}
+
+/**
  * Resolves a server-relative calendar href (as ts-caldav returns it) against
  * the configured base URL, so agents get a URL they can pass back verbatim
  * instead of guessing how to prefix it. Hrefs that are already absolute are
