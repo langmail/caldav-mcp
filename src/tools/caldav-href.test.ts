@@ -81,6 +81,38 @@ describe("toCalendarPath", () => {
 		}
 	});
 
+	it("rejects a URL on another origin without echoing its credentials", () => {
+		const call = () =>
+			toCalendarPath("https://alex:s3cret@other.example.com/cal/", baseUrl);
+
+		expect(call).toThrow(
+			"https://other.example.com/cal/ is not on the configured CalDAV server. Call list_calendars"
+		);
+		expect(call).not.toThrow("alex");
+		expect(call).not.toThrow("s3cret");
+	});
+
+	it("turns a URL with credentials on the configured server into its path", () => {
+		expect(
+			toCalendarPath(
+				`https://alex:s3cret@cloud.example.com${calendarPath}`,
+				baseUrl
+			)
+		).toBe(calendarPath);
+	});
+
+	it("keeps a URL on the calendar home absolute, without credentials", () => {
+		const home = "https://home.example.org/dav/calendars/alex/";
+
+		expect(
+			toCalendarPath(
+				"https://alex:s3cret@home.example.org/dav/calendars/alex/work/",
+				baseUrl,
+				home
+			)
+		).toBe("https://home.example.org/dav/calendars/alex/work/");
+	});
+
 	it("leaves the input untouched without a base URL", () => {
 		const url = `https://cloud.example.com${calendarPath}`;
 		expect(toCalendarPath(url, undefined)).toBe(url);
