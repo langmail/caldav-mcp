@@ -2,9 +2,11 @@ import type { Server } from "node:http";
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { connect as connectSocket } from "node:net";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+	Client,
+	StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { CalDAVClient } from "ts-caldav";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { singleAccount } from "./accounts.js";
@@ -67,11 +69,27 @@ function stop(server: Server) {
 	return new Promise((resolve) => server.close(resolve));
 }
 
-async function connect(port: number, token: string | undefined = TOKEN) {
+/** 2025-era clients open with `initialize`, 2026-07-28 ones with `server/discover`. */
+const ERAS = [
+	{ protocolVersion: "2025-11-25", versionNegotiation: undefined },
+	{
+		protocolVersion: "2026-07-28",
+		versionNegotiation: { mode: { pin: "2026-07-28" } },
+	},
+] as const;
+
+async function connect(
+	port: number,
+	token: string | undefined = TOKEN,
+	versionNegotiation?: (typeof ERAS)[number]["versionNegotiation"]
+) {
 	const headers: Record<string, string> = token
 		? { Authorization: `Bearer ${token}` }
 		: {};
-	const client = new Client({ name: "test", version: "0.0.0" });
+	const client = new Client(
+		{ name: "test", version: "0.0.0" },
+		versionNegotiation ? { versionNegotiation } : {}
+	);
 	await client.connect(
 		new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
 			requestInit: { headers },
@@ -142,6 +160,19 @@ function initialize(port: number, headers: Record<string, string> = {}) {
 	});
 }
 
+describe("startHttpServer shutdown", () => {
+	it("closes while a 2026-07-28 client holds a subscriptions/listen stream", async () => {
+		const { port, server } = await start(TOKEN);
+		const client = await connect(port, TOKEN, ERAS[1].versionNegotiation);
+		const subscription = await client.listen({ toolsListChanged: true });
+
+		await stop(server);
+
+		expect(await subscription.closed).not.toBe("local");
+		await client.close();
+	});
+});
+
 describe("startHttpServer with a token", () => {
 	let server: Server;
 	let port: number;
@@ -151,20 +182,31 @@ describe("startHttpServer with a token", () => {
 	});
 	afterAll(() => stop(server));
 
-	it("lists tools and calls list_calendars over HTTP", async () => {
-		const client = await connect(port);
+	it.each(ERAS)(
+		"lists tools and calls list_calendars over HTTP on $protocolVersion",
+		async ({ protocolVersion, versionNegotiation }) => {
+			const client = await connect(port, TOKEN, versionNegotiation);
 
-		const { tools } = await client.listTools();
-		const result = (await client.callTool({
-			arguments: {},
-			name: "list_calendars",
-		})) as { content: { text: string }[] };
+			const { tools } = await client.listTools();
+			const result = (await client.callTool({
+				arguments: {},
+				name: "list_calendars",
+			})) as { content: { text: string }[] };
 
-		expect(tools).toHaveLength(10);
-		expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
-			{ displayName: "Work", url: "https://dav.example.com/cal/work/" },
-		]);
-		await client.close();
+			expect(tools).toHaveLength(10);
+			expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([
+				{ displayName: "Work", url: "https://dav.example.com/cal/work/" },
+			]);
+			expect(client.getNegotiatedProtocolVersion()).toBe(protocolVersion);
+			await client.close();
+		}
+	);
+
+	it("answers 2025-era requests with JSON, not an SSE stream", async () => {
+		const response = await initialize(port);
+
+		expect(response.status).toBe(200);
+		expect(response.headers["content-type"]).toContain("application/json");
 	});
 
 	it("serves two clients in sequence", async () => {

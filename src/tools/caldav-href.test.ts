@@ -125,6 +125,13 @@ describe("redactCredentials", () => {
 		expect(redactCredentials(value)).toBe(redacted);
 	});
 
+	it("keeps the host after a backslash, where the URL parser ends the authority", () => {
+		// The parser reads this as host evil.example, so the message must too.
+		expect(redactCredentials("https://evil.example\\@cal.example.com/x")).toBe(
+			"https://evil.example\\@cal.example.com/x"
+		);
+	});
+
 	it("leaves a URL without credentials alone", () => {
 		for (const value of [
 			"https://cal.example.com/dav",

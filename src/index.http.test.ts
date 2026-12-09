@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("ts-caldav");
-vi.mock("@modelcontextprotocol/sdk/server/stdio.js");
+vi.mock("@modelcontextprotocol/server/stdio");
 vi.mock("./server.js");
 vi.mock("./http-server.js");
 
@@ -57,9 +57,7 @@ async function runIndex(
 	vi.mocked(CalDAVClient.create).mockImplementation(
 		createCaldav as unknown as typeof CalDAVClient.create
 	);
-	const { StdioServerTransport } = await import(
-		"@modelcontextprotocol/sdk/server/stdio.js"
-	);
+	const { serveStdio } = await import("@modelcontextprotocol/server/stdio");
 	const { startHttpServer } = await import("./http-server.js");
 	vi.mocked(startHttpServer).mockImplementation(
 		started as unknown as typeof startHttpServer
@@ -73,7 +71,7 @@ async function runIndex(
 		consoleLog,
 		exit,
 		signalHandlers,
-		StdioServerTransport,
+		serveStdio,
 		startHttpServer,
 	};
 }
@@ -86,7 +84,7 @@ describe("index --http", () => {
 	});
 
 	it("starts the HTTP server instead of stdio when --http is passed", async () => {
-		const { StdioServerTransport, startHttpServer } = await runIndex({
+		const { serveStdio, startHttpServer } = await runIndex({
 			MCP_AUTH_TOKEN: "t",
 		});
 
@@ -96,7 +94,7 @@ describe("index --http", () => {
 				expect.any(Function)
 			);
 		});
-		expect(StdioServerTransport).not.toHaveBeenCalled();
+		expect(serveStdio).not.toHaveBeenCalled();
 	});
 
 	it("logs the listening URL to stderr", async () => {
@@ -124,9 +122,8 @@ describe("index --http", () => {
 		expect(CalDAVClient.create).not.toHaveBeenCalled();
 	});
 
-	it("shuts down on SIGTERM even where closeIdleConnections is missing (Node <18.2)", async () => {
+	it("closes the server and its idle connections on SIGTERM", async () => {
 		const server = fakeServer();
-		server.closeIdleConnections = undefined;
 		const { signalHandlers } = await runIndex({}, () =>
 			Promise.resolve(server)
 		);
@@ -134,8 +131,9 @@ describe("index --http", () => {
 			expect(signalHandlers.has("SIGTERM")).toBe(true);
 		});
 
-		expect(() => signalHandlers.get("SIGTERM")?.()).not.toThrow();
+		signalHandlers.get("SIGTERM")?.();
 		expect(server.close).toHaveBeenCalled();
+		expect(server.closeIdleConnections).toHaveBeenCalled();
 	});
 
 	it("exits 1 with a one-line message when the port is in use", async () => {

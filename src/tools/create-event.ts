@@ -1,5 +1,7 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { AccessLevel } from "../access.js";
+import { noSendNote, refuseAttendees } from "../access.js";
 import type { Accounts } from "../accounts.js";
 import {
 	assertOrganizerForAttendees,
@@ -78,12 +80,18 @@ export const createEventDefinition = {
 	returns: "The unique ID of the created event",
 } as const;
 
-export function registerCreateEvent(accounts: Accounts, server: McpServer) {
+export function registerCreateEvent(
+	accounts: Accounts,
+	server: McpServer,
+	access: AccessLevel = "everything"
+) {
 	server.registerTool(
 		createEventDefinition.name,
 		{
-			description: createEventDefinition.description,
-			inputSchema: createEventDefinition.inputSchema,
+			description:
+				createEventDefinition.description +
+				noSendNote(access, "an event with attendees"),
+			inputSchema: z.object(createEventDefinition.inputSchema),
 			annotations: createEventDefinition.annotations,
 		},
 		async (args: CreateEventInput) => {
@@ -100,6 +108,11 @@ export function registerCreateEvent(accounts: Accounts, server: McpServer) {
 				organizer,
 				attendees,
 			} = args;
+			refuseAttendees(
+				access,
+				(attendees?.length ?? 0) > 0,
+				"the new event has attendees"
+			);
 			const { calendarUrl, client } = await accounts.forCalendar(
 				args.calendarUrl
 			);
@@ -133,7 +146,7 @@ export function registerCreateEvent(accounts: Accounts, server: McpServer) {
 			});
 
 			return {
-				content: [{ text: event.uid, type: "text" }],
+				content: [{ text: event.uid, type: "text" as const }],
 			};
 		}
 	);

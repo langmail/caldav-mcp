@@ -1,3 +1,43 @@
+# [2.6.0](https://github.com/langmail/caldav-mcp/compare/v2.5.1...v2.6.0) (2026-12-08)
+
+### Features
+
+* add Dockerfile.stdio for directories that run the server over stdio ([#288](https://github.com/langmail/caldav-mcp/issues/288)) ([272d403](https://github.com/langmail/caldav-mcp/commit/272d403296a83ad77d7a8ea0e1482556ab0702ac)), closes [#282](https://github.com/langmail/caldav-mcp/issues/282)
+
+## [2.5.1](https://github.com/langmail/caldav-mcp/compare/v2.5.0...v2.5.1) (2026-12-07)
+
+### Bug Fixes
+
+* start and list the tools without a CalDAV account ([#284](https://github.com/langmail/caldav-mcp/issues/284)) ([61818cd](https://github.com/langmail/caldav-mcp/commit/61818cd94e28814f6de9e0c29ef88a0c8b6c545f)), closes [#249](https://github.com/langmail/caldav-mcp/issues/249)
+
+# [2.5.0](https://github.com/langmail/caldav-mcp/compare/v2.4.0...v2.5.0) (2026-12-07)
+
+### Features
+
+* limit what the agent may do with access levels ([#277](https://github.com/langmail/caldav-mcp/issues/277)) ([5409042](https://github.com/langmail/caldav-mcp/commit/54090421d09ebe755b70844896ac653f7c15cac5)), closes [#272](https://github.com/langmail/caldav-mcp/issues/272)
+
+# [2.4.0](https://github.com/langmail/caldav-mcp/compare/v2.3.0...v2.4.0) (2026-12-07)
+
+### Features
+
+* speak MCP 2026-07-28 by moving to the TypeScript SDK v2 ([#276](https://github.com/langmail/caldav-mcp/issues/276)) ([128d4cb](https://github.com/langmail/caldav-mcp/commit/128d4cb54a1c38f662f949333aa121d5df90cafb)), closes [#271](https://github.com/langmail/caldav-mcp/issues/271)
+
+# [2.3.0](https://github.com/langmail/caldav-mcp/compare/v2.2.0...v2.3.0) (2026-12-07)
+
+### Features
+
+* **tools:** name each task's list in list_todos and list all task lists in one call ([#268](https://github.com/langmail/caldav-mcp/issues/268)) ([2395310](https://github.com/langmail/caldav-mcp/commit/239531037ee0f7f971d7a3d1968f034989b3ebd2)), closes [#265](https://github.com/langmail/caldav-mcp/issues/265) [#266](https://github.com/langmail/caldav-mcp/issues/266)
+
+# [2.2.0](https://github.com/langmail/caldav-mcp/compare/v2.1.0...v2.2.0) (2026-12-07)
+
+### Bug Fixes
+
+* require Node.js 20, which the HTTP transport needs ([#262](https://github.com/langmail/caldav-mcp/issues/262)) ([8b0a42b](https://github.com/langmail/caldav-mcp/commit/8b0a42b62244b524476910140e0d2cd8d80bfadb)), closes [#259](https://github.com/langmail/caldav-mcp/issues/259)
+
+### Features
+
+* **tools:** name each event's calendar in list_events and list all calendars in one call ([#267](https://github.com/langmail/caldav-mcp/issues/267)) ([695b8ba](https://github.com/langmail/caldav-mcp/commit/695b8ba23d82860c101d3df84b9bee6ef6a91358)), closes [#265](https://github.com/langmail/caldav-mcp/issues/265)
+
 # [2.1.0](https://github.com/langmail/caldav-mcp/compare/v2.0.4...v2.1.0) (2026-12-04)
 
 ### Features

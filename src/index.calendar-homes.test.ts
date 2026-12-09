@@ -9,7 +9,7 @@ import type { Accounts } from "./accounts.js";
 // histories of these module-level mocks are not visible to the tests.
 
 vi.mock("ts-caldav");
-vi.mock("@modelcontextprotocol/sdk/server/stdio.js");
+vi.mock("@modelcontextprotocol/server/stdio");
 vi.mock("./server.js");
 
 function listing(...calendars: { displayName: string; url: string }[]) {
@@ -76,6 +76,13 @@ describe("startup with CALDAV_CALENDAR_HOMES", () => {
 			} as unknown as ReturnType<typeof createServer>;
 		});
 
+		// serveStdio builds a server per client; build one to get its accounts.
+		const { serveStdio } = await import("@modelcontextprotocol/server/stdio");
+		vi.mocked(serveStdio).mockImplementation((factory) => {
+			factory();
+			return undefined as unknown as ReturnType<typeof serveStdio>;
+		});
+
 		await import("./index.js");
 		await vi.waitFor(() => {
 			if (!accounts) {
@@ -104,6 +111,7 @@ describe("startup with CALDAV_CALENDAR_HOMES", () => {
 		);
 		expect(output).not.toContain("urlsecret");
 		expect(output).not.toContain("alice");
+		expect(process.exit).not.toHaveBeenCalled();
 	});
 
 	it("lists the reachable calendars and names the unreachable entry", async () => {

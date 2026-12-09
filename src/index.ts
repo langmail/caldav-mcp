@@ -2,8 +2,10 @@
 
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { CalDAVClient } from "ts-caldav";
+import type { AccessLevel } from "./access.js";
+import { parseAccess } from "./access.js";
 import type { AccountConfig } from "./account-config.js";
 import { parseAccountsConfig } from "./account-config.js";
 import { Accounts } from "./accounts.js";
@@ -21,8 +23,7 @@ function listeningUrl(server: Server): string {
 function shutDownOnSignals(server: Server) {
 	const shutdown = () => {
 		server.close(() => process.exit(0));
-		// closeIdleConnections only exists from Node 18.2; engines allows 18.0.
-		server.closeIdleConnections?.();
+		server.closeIdleConnections();
 	};
 	process.once("SIGINT", shutdown);
 	process.once("SIGTERM", shutdown);
@@ -83,7 +84,9 @@ async function connect({
 async function main() {
 	let httpConfig: HttpConfig | undefined;
 	let accountConfigs: AccountConfig[];
+	let access: AccessLevel;
 	try {
+		access = parseAccess(process.argv.slice(2), process.env);
 		accountConfigs = parseAccountsConfig(process.env);
 		if (process.argv.includes("--http")) {
 			httpConfig = parseHttpConfig(process.env);
@@ -94,13 +97,19 @@ async function main() {
 		return;
 	}
 
+	if (accountConfigs.length === 0) {
+		// Directories start the server without an account to list its tools.
+		console.error(
+			"caldav-mcp: no CalDAV account configured, so every tool call fails until CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD are set. No CalDAV server of your own? https://langmail.me/?ref=caldav-mcp"
+		);
+	}
 	const accounts = new Accounts(await Promise.all(accountConfigs.map(connect)));
 
 	if (httpConfig) {
 		// Imported lazily so stdio mode never loads the HTTP stack.
 		const { startHttpServer } = await import("./http-server.js");
 		const server = await startHttpServer(httpConfig, () =>
-			createServer(accounts)
+			createServer(accounts, access)
 		);
 		// stdout is not reserved in HTTP mode, but keep logs on stderr like stdio.
 		console.error(`caldav-mcp listening on ${listeningUrl(server)}`);
@@ -108,8 +117,9 @@ async function main() {
 		return;
 	}
 
-	// Start receiving messages on stdin and sending messages on stdout
-	await createServer(accounts).connect(new StdioServerTransport());
+	// Serves 2026-07-28 clients (server/discover) and 2025-era clients
+	// (initialize) on stdin/stdout, each from a fresh server.
+	serveStdio(() => createServer(accounts, access));
 }
 
 const MAX_CAUSE_DEPTH = 5;

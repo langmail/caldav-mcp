@@ -1,0 +1,21 @@
+# Runs caldav-mcp over stdio, for directories that start a server's image
+# and talk to it over stdin/stdout, such as the Docker MCP Catalog.
+# The image published to ghcr.io is built from Dockerfile and serves --http.
+
+FROM node:26-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+# --ignore-scripts skips `prepare` (lefthook), which the image doesn't need.
+RUN npm ci --ignore-scripts
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run build
+
+FROM node:26-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY --from=build /app/dist ./dist
+USER node
+ENTRYPOINT ["node", "dist/index.js"]

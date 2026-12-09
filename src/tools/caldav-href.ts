@@ -22,8 +22,8 @@ export function hrefFor(calendarUrl: string, uid: string): string {
  * `@`, as the URL parser does and a password containing `@` needs.
  */
 const AUTHORITY_CREDENTIALS =
-	/^(?<authority>(?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#]*@/iu;
-const BARE_CREDENTIALS = /^[^/?#]*@/u;
+	/^(?<authority>(?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#\\]*@/iu;
+const BARE_CREDENTIALS = /^[^/?#\\]*@/u;
 
 function stripCredentials(value: string): string {
 	if (AUTHORITY_CREDENTIALS.test(value)) {

@@ -1,6 +1,9 @@
 import type { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
-import { Accounts, singleAccount } from "./accounts.js";
+import { Accounts, NOT_CONFIGURED, singleAccount } from "./accounts.js";
+
+const ENDS_WITH_NEXT_STEP = /restart the server\.$/u;
+const LANGMAIL = /langmail/iu;
 
 function client(baseUrl: string, paths: string[], calendarHome?: string) {
 	return {
@@ -83,6 +86,83 @@ describe("Accounts with one account", () => {
 				},
 			],
 			failures: [],
+		});
+	});
+
+	it("reads the calendars of an explicit calendar home in calls across every calendar", async () => {
+		const only = client("https://cal.example.com/dav", []);
+		only.getCalendars.mockResolvedValue([
+			{
+				displayName: "Home",
+				supportedComponents: ["VEVENT"],
+				url: "/dav/calendars/alex/home/",
+			},
+		]);
+		const extra = client("https://cal.example.com/dav", [], "/family/");
+		extra.getCalendars.mockResolvedValue([
+			{
+				displayName: "Family",
+				supportedComponents: ["VEVENT"],
+				url: "/family/shared/",
+			},
+			{
+				displayName: "Chores",
+				supportedComponents: ["VTODO"],
+				url: "/family/chores/",
+			},
+		]);
+		const accounts = new Accounts([
+			{
+				calendarHomes: [extra as unknown as CalDAVClient],
+				client: only as unknown as CalDAVClient,
+			},
+		]);
+
+		const { calendars, failures } = await accounts.calendarsTaking("VEVENT");
+
+		expect(failures).toEqual([]);
+		expect(calendars.map(({ label }) => label)).toEqual([
+			{
+				calendar: "Home",
+				calendarUrl: "https://cal.example.com/dav/calendars/alex/home/",
+			},
+			{
+				calendar: "Family",
+				calendarUrl: "https://cal.example.com/family/shared/",
+			},
+		]);
+		// Read through the account's own client, by the server-relative path.
+		expect(calendars[1]?.target()).toEqual({
+			calendarUrl: "/family/shared/",
+			client: only,
+		});
+	});
+
+	it("names the account's own calendar home when only it fails", async () => {
+		const only = client("https://cal.example.com/dav", []);
+		only.getCalendars.mockRejectedValue(new Error("HTTP 503"));
+		const extra = client(
+			"https://cal.example.com/dav",
+			["/family/shared/"],
+			"https://cal.example.com/family/"
+		);
+		const accounts = new Accounts([
+			{
+				calendarHomes: [extra as unknown as CalDAVClient],
+				client: only as unknown as CalDAVClient,
+			},
+		]);
+
+		expect(await accounts.listCalendars()).toEqual({
+			calendars: [
+				{
+					displayName: "/family/shared/",
+					url: "https://cal.example.com/family/shared/",
+				},
+			],
+			failures: [
+				"Could not list the calendars in the account's calendar home: HTTP 503",
+			],
 		});
 	});
 
@@ -337,6 +417,30 @@ describe("Accounts with several accounts", () => {
 		]);
 	});
 
+	it("names the account of a failing calendar home when there are several", async () => {
+		const { family, personal } = twoAccounts();
+		const extra = client(
+			"https://cal.example.com/dav",
+			[],
+			"https://cal.example.com/dav/family/"
+		);
+		extra.getCalendars.mockRejectedValue(new Error("HTTP 403"));
+		const accounts = new Accounts([
+			{
+				calendarHomes: [extra as unknown as CalDAVClient],
+				client: personal as unknown as CalDAVClient,
+				name: "personal",
+			},
+			{ client: family as unknown as CalDAVClient, name: "family" },
+		]);
+
+		const { failures } = await accounts.listCalendars();
+
+		expect(failures).toEqual([
+			"Could not list the calendars at https://cal.example.com/dav/family/ of account personal: HTTP 403",
+		]);
+	});
+
 	it("reports an explicit calendar home that names no calendars", async () => {
 		const personal = client("https://cal.example.com/dav", [
 			"/dav/calendars/alex/home/",
@@ -359,5 +463,29 @@ describe("Accounts with several accounts", () => {
 		expect(failures).toEqual([
 			"No calendars found at https://cal.example.com/dav/principals/: a calendar home holds calendars, and a single calendar supports events or tasks.",
 		]);
+	});
+});
+
+describe("Accounts with no account", () => {
+	const accounts = new Accounts([]);
+
+	it("fails every call a tool starts with, naming the variables to set", async () => {
+		await expect(accounts.listCalendars()).rejects.toThrow(NOT_CONFIGURED);
+		await expect(accounts.calendarsTaking("VEVENT")).rejects.toThrow(
+			NOT_CONFIGURED
+		);
+		await expect(
+			accounts.forCalendar("https://cal.example.com/dav/cal/home/")
+		).rejects.toThrow(NOT_CONFIGURED);
+		for (const variable of [
+			"CALDAV_BASE_URL",
+			"CALDAV_USERNAME",
+			"CALDAV_PASSWORD",
+			"CALDAV_ACCOUNTS",
+		]) {
+			expect(NOT_CONFIGURED).toContain(variable);
+		}
+		expect(NOT_CONFIGURED).toMatch(ENDS_WITH_NEXT_STEP);
+		expect(NOT_CONFIGURED).not.toMatch(LANGMAIL);
 	});
 });

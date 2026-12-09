@@ -1,6 +1,6 @@
 {
 	"name": "caldav-mcp",
-	"version": "2.1.0",
+	"version": "2.6.0",
 	"description": "CalDAV MCP server: gives your AI agent the events and tasks of your CalDAV calendars.",
 	"keywords": [
 		"mcp",
@@ -49,7 +49,7 @@
 		"prepare": "lefthook install",
 		"semantic-release": "semantic-release",
 		"smoke": "npm run build && tsx --env-file=.env scripts/smoke.ts",
-		"smoke:agent": "npm run build && bash scripts/smoke-agent.sh && tsx --env-file=.env scripts/smoke-agent-events.ts && tsx --env-file=.env scripts/smoke-agent-reminder.ts && tsx --env-file=.env scripts/smoke-agent-accounts.ts && tsx --env-file=.env scripts/smoke-agent-selection.ts",
+		"smoke:agent": "npm run build && bash scripts/smoke-agent.sh && tsx --env-file=.env scripts/smoke-agent-events.ts && tsx --env-file=.env scripts/smoke-agent-reminder.ts && tsx --env-file=.env scripts/smoke-agent-accounts.ts && tsx --env-file=.env scripts/smoke-agent-calendars.ts && tsx --env-file=.env scripts/smoke-agent-selection.ts && tsx --env-file=.env scripts/smoke-agent-access.ts && tsx scripts/smoke-agent-no-account.ts",
 		"smoke:http": "npm run build && SMOKE_TRANSPORT=http tsx --env-file=.env scripts/smoke.ts",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
@@ -58,7 +58,8 @@
 		"watch": "tsc --watch"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.26.0",
+		"@modelcontextprotocol/node": "2.1.2",
+		"@modelcontextprotocol/server": "2.4.0",
 		"ical.js": "^2.2.1",
 		"ts-caldav": "^0.4.0",
 		"zod": "^4.4.3"
@@ -67,6 +68,7 @@
 		"@biomejs/biome": "^2.5.15",
 		"@commitlint/cli": "^21.0.0",
 		"@commitlint/config-conventional": "^21.0.0",
+		"@modelcontextprotocol/client": "2.4.0",
 		"@semantic-release/changelog": "^7.0.0",
 		"@semantic-release/git": "^11.0.1",
 		"@semantic-release/github": "^12.0.5",
@@ -79,11 +81,11 @@
 		"shx": "^0.4.0",
 		"tsx": "^4.21.0",
 		"typescript": "^7.0.2",
-		"ultracite": "8.3.1",
+		"ultracite": "8.3.2",
 		"vitest": "^5.0.0"
 	},
 	"engines": {
-		"node": ">=18.0.0",
+		"node": ">=20",
 		"npm": ">=9.0.0"
 	},
 	"mcpName": "io.github.langmail/caldav-mcp"

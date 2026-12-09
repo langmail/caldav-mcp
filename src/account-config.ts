@@ -77,10 +77,52 @@ function parseCalendarHomes(
 }
 
 /**
+ * The one unnamed account from `CALDAV_BASE_URL`, `CALDAV_USERNAME` and
+ * `CALDAV_PASSWORD`, or none when all three are empty, so the server can
+ * start and list its tools without an account (directories do that).
+ */
+function singleAccountConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
+	const baseUrl = env.CALDAV_BASE_URL || "";
+	const username = env.CALDAV_USERNAME || "";
+	const password = env.CALDAV_PASSWORD || "";
+	const missing = SETTINGS.map(([, suffix]) => `CALDAV_${suffix}`).filter(
+		(variable) => !env[variable]
+	);
+	const homes = splitList(env.CALDAV_CALENDAR_HOMES);
+	if (missing.length === SETTINGS.length && homes.length === 0) {
+		return [];
+	}
+	if (missing.length > 0) {
+		throw new Error(
+			missing.length === SETTINGS.length
+				? "CALDAV_CALENDAR_HOMES is set, but no account is: set CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD too."
+				: `These variables are missing: ${missing.join(", ")}. Set all of CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD, or none of them to start without an account.`
+		);
+	}
+	// The base URL is printed in errors and used to build every URL, so a
+	// userinfo in it is dropped like one in a calendar home.
+	const account: AccountConfig = {
+		baseUrl: redactCredentials(baseUrl),
+		password,
+		username,
+	};
+	const calendarHomes = parseCalendarHomes(
+		"CALDAV_CALENDAR_HOMES",
+		env.CALDAV_CALENDAR_HOMES,
+		account.baseUrl
+	);
+	if (calendarHomes) {
+		account.calendarHomes = calendarHomes;
+	}
+	return [account];
+}
+
+/**
  * Reads the CalDAV accounts from the environment. `CALDAV_ACCOUNTS` names
  * several accounts, each configured by `CALDAV_<NAME>_BASE_URL`, `_USERNAME`
  * and `_PASSWORD`; without it, the plain `CALDAV_BASE_URL`, `CALDAV_USERNAME`
- * and `CALDAV_PASSWORD` form the one unnamed account.
+ * and `CALDAV_PASSWORD` form the one unnamed account. Nothing set means no
+ * account.
  *
  * `CALDAV_CALENDAR_HOMES`, or `CALDAV_<NAME>_CALENDAR_HOMES` per named
  * account, adds calendar homes and single calendars outside the account's
@@ -89,20 +131,7 @@ function parseCalendarHomes(
 export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 	const names = splitList(env.CALDAV_ACCOUNTS);
 	if (names.length === 0) {
-		const account: AccountConfig = {
-			baseUrl: redactCredentials(env.CALDAV_BASE_URL || ""),
-			password: env.CALDAV_PASSWORD || "",
-			username: env.CALDAV_USERNAME || "",
-		};
-		const calendarHomes = parseCalendarHomes(
-			"CALDAV_CALENDAR_HOMES",
-			env.CALDAV_CALENDAR_HOMES,
-			account.baseUrl
-		);
-		if (calendarHomes) {
-			account.calendarHomes = calendarHomes;
-		}
-		return [account];
+		return singleAccountConfig(env);
 	}
 
 	const seen = new Set<string>();

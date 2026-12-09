@@ -9,8 +9,8 @@
 // the caldav calls per request. Deletes everything it seeded or saw created,
 // whatever the outcome.
 import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { Turn } from "./agent-eval.js";
 import { ask } from "./agent-eval.js";
 
