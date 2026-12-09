@@ -49,7 +49,7 @@
 		"prepare": "lefthook install",
 		"semantic-release": "semantic-release",
 		"smoke": "npm run build && tsx --env-file=.env scripts/smoke.ts",
-		"smoke:agent": "npm run build && bash scripts/smoke-agent.sh && tsx --env-file=.env scripts/smoke-agent-events.ts && tsx --env-file=.env scripts/smoke-agent-reminder.ts && tsx --env-file=.env scripts/smoke-agent-accounts.ts && tsx --env-file=.env scripts/smoke-agent-calendars.ts && tsx --env-file=.env scripts/smoke-agent-selection.ts && tsx --env-file=.env scripts/smoke-agent-access.ts && tsx scripts/smoke-agent-no-account.ts",
+		"smoke:agent": "npm run build && bash scripts/smoke-agent.sh && tsx --env-file=.env scripts/smoke-agent-events.ts && tsx --env-file=.env scripts/smoke-agent-reminder.ts && tsx --env-file=.env scripts/smoke-agent-accounts.ts && tsx --env-file=.env scripts/smoke-agent-calendars.ts && tsx --env-file=.env scripts/smoke-agent-selection.ts && tsx --env-file=.env scripts/smoke-agent-access.ts && tsx --env-file=.env scripts/smoke-agent-credentials.ts && tsx scripts/smoke-agent-no-account.ts",
 		"smoke:http": "npm run build && SMOKE_TRANSPORT=http tsx --env-file=.env scripts/smoke.ts",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
