@@ -83,6 +83,8 @@ jobs:
           cache: "npm"
       - name: Install dependencies
         run: npm ci
+      - name: Check the generated tool docs in README.md
+        run: npm run docs:check
       - name: Build
         run: npm run build
 
@@ -160,7 +162,9 @@ jobs:
         run: TZ=Europe/Berlin npm run smoke:http
 
   release:
-    needs: [test, knip, smoke]
+    # Not gitleaks: it runs only on pull requests, and a skipped job in
+    # `needs` would skip the release.
+    needs: [lint-and-format, knip, build, test, smoke]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     # Job-level permissions replace the workflow's, so repeat them here
