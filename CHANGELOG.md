@@ -1,3 +1,9 @@
+# [2.7.0](https://github.com/langmail/caldav-mcp/compare/v2.6.0...v2.7.0) (2026-12-09)
+
+### Features
+
+* **config:** add CALDAV_CALENDAR_HOMES for calendars outside the calendar home ([#264](https://github.com/langmail/caldav-mcp/issues/264)) ([8753df5](https://github.com/langmail/caldav-mcp/commit/8753df55e37e32fdfc639d50474b3d82b31dbb1a))
+
 # [2.6.0](https://github.com/langmail/caldav-mcp/compare/v2.5.1...v2.6.0) (2026-12-08)
 
 ### Features
