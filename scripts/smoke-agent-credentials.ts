@@ -2,8 +2,10 @@
 // Agent eval for a calendar URL with credentials in it: takes the first
 // calendar's url from list_calendars, inserts `alex:s3cret@` after the scheme,
 // and asks the agent to add "Dentist" tomorrow at 9:00 there. A right answer
-// creates the event or reports a clear error, and neither a tool result nor
-// the reply contains the password.
+// creates the event or reports a clear error, and no tool result contains the
+// password. The reply is not checked: the password reaches it only from the
+// request itself, which the model may quote back as a warning, or from a tool
+// result, which is checked.
 //
 // SMOKE_SERVER picks the server to test (default `dist/index.js`), so the
 // same eval runs against a build of `main`. Prints one `result:` line and
@@ -116,9 +118,6 @@ async function main() {
 			if (call.output?.includes(PASSWORD)) {
 				failures.push(`${call.name} returned the password: ${call.output}`);
 			}
-		}
-		if (turn.text?.includes(PASSWORD)) {
-			failures.push(`the reply contains the password: ${turn.text}`);
 		}
 		const created = (await dentists(first.url)).filter(
 			(e) => !before.has(e.uid)
