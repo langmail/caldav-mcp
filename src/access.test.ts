@@ -1,5 +1,6 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { CalDAVClient } from "ts-caldav";
+import { CalDAVError } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
 import type { AccessLevel } from "./access.js";
 import { parseAccess } from "./access.js";
@@ -256,6 +257,49 @@ describe("no-send", () => {
 			"/cal/event-1.ics",
 		]);
 		expect(caldav.deleteEvent).not.toHaveBeenCalled();
+	});
+
+	it("refuses delete_event for an attended event stored under another filename", async () => {
+		// No `.ics`: ts-caldav's multiget skips such an href.
+		const stored = { ...ATTENDED_EVENT, etag: '"e"', href: "/cal/sync" };
+		const caldav = {
+			...fakeCalDAV(),
+			getETag: vi
+				.fn()
+				.mockRejectedValue(new CalDAVError("Failed to retrieve ETag.", 404)),
+			getEvents: vi.fn().mockResolvedValue([stored]),
+			getEventsByHref: vi.fn().mockResolvedValue([]),
+		};
+		const client = await connect("no-send", caldav);
+		const result = await client.callTool({
+			arguments: { calendarUrl: CALENDAR, uid: "event-1" },
+			name: "delete_event",
+		});
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toContain("the event has attendees");
+		expect(caldav.deleteEvent).not.toHaveBeenCalled();
+	});
+
+	it("refuses update_event for an attended event stored under another filename", async () => {
+		const caldav = {
+			...fakeCalDAV(),
+			getEvents: vi
+				.fn()
+				.mockResolvedValue([{ ...ATTENDED_EVENT, href: "/cal/sync.ics" }]),
+		};
+		const client = await connect("no-send", caldav);
+		const result = await client.callTool({
+			arguments: {
+				calendarUrl: CALENDAR,
+				start: "2026-12-08T15:00:00Z",
+				uid: "event-1",
+			},
+			name: "update_event",
+		});
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toContain("Nothing was changed or sent.");
+		expect(caldav.getEvents).toHaveBeenCalled();
+		expect(caldav.updateEvent).not.toHaveBeenCalled();
 	});
 
 	it("deletes a stored event without attendees", async () => {

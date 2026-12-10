@@ -85,6 +85,7 @@ describe("registerUpdateTodo", () => {
 
 	it("throws when the todo is not found", async () => {
 		const mockClient = {
+			getTodos: vi.fn().mockResolvedValue([]),
 			getTodosByHref: vi.fn().mockResolvedValue([]),
 			updateTodo: vi.fn(),
 		};
@@ -324,5 +325,44 @@ describe("registerUpdateTodo", () => {
 			expect(String(passed.alarms[0].trigger)).toBe("2026-11-27T08:00:00Z");
 			expect(passed.alarms[0].description).toBe("Renamed");
 		});
+	});
+
+	it("updates a task stored under a filename other than its uid", async () => {
+		const stored = {
+			...existingTodo,
+			href: "/f/tasks/abc.ics",
+			uid: "abc@example",
+		};
+		const mockClient = {
+			getTodos: vi
+				.fn()
+				.mockResolvedValue([{ ...existingTodo, uid: "other" }, stored]),
+			getTodosByHref: vi.fn().mockResolvedValue([]),
+			updateTodo: vi.fn().mockResolvedValue({ uid: "abc@example" }),
+		};
+		const { server, getHandler } = makeServer();
+		registerUpdateTodo(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await handler({
+			calendarUrl: "/f/tasks/",
+			summary: "Renamed",
+			uid: "abc@example",
+		});
+
+		expect(mockClient.updateTodo).toHaveBeenCalledWith(
+			"/f/tasks/",
+			expect.objectContaining({
+				href: "/f/tasks/abc.ics",
+				summary: "Renamed",
+				uid: "abc@example",
+			})
+		);
 	});
 });

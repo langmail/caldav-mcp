@@ -54,11 +54,13 @@ function makeServer() {
 	return { getHandler: () => toolHandler, server };
 }
 
-function multistatus(ics: string): string {
+const UID_HREF = "/f/test-calendar/event-123.ics";
+
+function multistatus(ics: string, href = UID_HREF): string {
 	return `<?xml version="1.0" encoding="utf-8"?>
 <d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
 	<d:response>
-		<d:href>/f/test-calendar/event-123.ics</d:href>
+		<d:href>${href}</d:href>
 		<d:propstat>
 			<d:prop>
 				<d:getetag>"abc123"</d:getetag>
@@ -70,17 +72,37 @@ function multistatus(ics: string): string {
 </d:multistatus>`;
 }
 
+// What a server answers a multiget of an href it has no object at.
+function notFound(href: string): string {
+	return `<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+	<d:response>
+		<d:href>${href}</d:href>
+		<d:status>HTTP/1.1 404 Not Found</d:status>
+	</d:response>
+</d:multistatus>`;
+}
+
 // Runs update_event through ts-caldav's own reader and writer, with only the
-// HTTP calls stubbed, and returns the one resource it writes.
+// HTTP calls stubbed, and returns the one resource it writes. `storedAt` is
+// the resource's href; anywhere but the uid-derived one, a multiget of that
+// href finds nothing and only a calendar-query of the calendar returns it.
 async function writtenBy(
 	storedIcs: string,
-	args: Omit<Parameters<ToolHandler>[0], "calendarUrl" | "uid">
+	args: Omit<Parameters<ToolHandler>[0], "calendarUrl" | "uid">,
+	storedAt = UID_HREF
 ): Promise<string> {
 	const client = new CalDAVClient({
 		auth: { password: "secret", type: "basic", username: "user" },
 		baseUrl: "https://caldav.example.com",
 	});
-	vi.spyOn(client, "report").mockResolvedValue(multistatus(storedIcs));
+	vi.spyOn(client, "report").mockImplementation((_url, body) =>
+		Promise.resolve(
+			storedAt !== UID_HREF && body.includes("calendar-multiget")
+				? notFound(UID_HREF)
+				: multistatus(storedIcs, storedAt)
+		)
+	);
 	vi.spyOn(client, "getCtag").mockResolvedValue("ctag");
 	const put = vi
 		.spyOn(client, "mkIcsPut")
@@ -98,11 +120,14 @@ async function writtenBy(
 		...args,
 	});
 
-	const [written, ...more] = put.mock.calls.map((call) => call[1]);
+	const [written, ...more] = put.mock.calls;
 	if (written === undefined || more.length > 0) {
 		throw new Error(`expected one write, got ${put.mock.calls.length}`);
 	}
-	return written;
+	if (written[0] !== `https://caldav.example.com${storedAt}`) {
+		throw new Error(`expected a write to ${storedAt}, got ${written[0]}`);
+	}
+	return written[1];
 }
 
 describe("registerUpdateEvent", () => {
@@ -152,6 +177,7 @@ describe("registerUpdateEvent", () => {
 
 	it("throws when event is not found", async () => {
 		const mockClient = {
+			getEvents: vi.fn().mockResolvedValue([]),
 			getEventsByHref: vi.fn().mockResolvedValue([]),
 			updateEvent: vi.fn(),
 		};
@@ -920,9 +946,10 @@ describe("registerUpdateEvent on a series with overrides", () => {
 	// The written VEVENTs by RECURRENCE-ID ("master" for the one without).
 	async function componentsAfter(
 		storedIcs: string,
-		args: Omit<Parameters<ToolHandler>[0], "calendarUrl" | "uid">
+		args: Omit<Parameters<ToolHandler>[0], "calendarUrl" | "uid">,
+		storedAt?: string
 	): Promise<Record<string, ICAL.Component>> {
-		const written = await writtenBy(storedIcs, args);
+		const written = await writtenBy(storedIcs, args, storedAt);
 		const vcalendar = new ICAL.Component(ICAL.parse(written));
 		return Object.fromEntries(
 			vcalendar
@@ -954,6 +981,20 @@ describe("registerUpdateEvent on a series with overrides", () => {
 			);
 		}
 	);
+
+	it("updates a series stored under a filename other than its uid, keeping its overrides", async () => {
+		const vevents = await componentsAfter(
+			resource(inherited, own, master),
+			{ summary: "Team sync" },
+			"/f/test-calendar/weekly-sync.ics"
+		);
+
+		expect(text(vevents.master, "summary")).toBe("Team sync");
+		expect(text(vevents["2026-12-08T09:00:00Z"], "summary")).toBe("Team sync");
+		expect(text(vevents["2026-12-15T09:00:00Z"], "summary")).toBe(
+			"Planning instead"
+		);
+	});
 
 	it("copies other changed fields onto overrides that had the series' value", async () => {
 		const vevents = await componentsAfter(resource(own, master), {

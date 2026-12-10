@@ -2,8 +2,8 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { CalDAVError } from "ts-caldav";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
-import { hrefFor } from "./caldav-href.js";
 import { calendarUrlSchema } from "./calendar-url-schema.js";
+import { todoRefByUid } from "./find-by-uid.js";
 
 interface DeleteTodoInput {
 	calendarUrl: string;
@@ -46,16 +46,16 @@ export function registerDeleteTodo(accounts: Accounts, server: McpServer) {
 			// update_todo raise, so all three todo tools report a missing task the
 			// same way. (delete_event still surfaces the raw transport error; the
 			// event family is left as-is.) Non-404 failures propagate untouched.
-			let etag: string;
+			let ref: Awaited<ReturnType<typeof todoRefByUid>>;
 			try {
-				etag = await client.getETag(hrefFor(calendarUrl, uid));
+				ref = await todoRefByUid(client, calendarUrl, uid);
 			} catch (error) {
 				if (error instanceof CalDAVError && error.status === 404) {
 					throw new Error(`Todo not found: ${uid}`, { cause: error });
 				}
 				throw error;
 			}
-			await client.deleteTodo(calendarUrl, uid, etag);
+			await client.deleteTodo(calendarUrl, { href: ref.href, uid }, ref.etag);
 
 			return {
 				content: [{ text: "Todo deleted", type: "text" as const }],
