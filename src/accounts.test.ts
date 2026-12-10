@@ -351,6 +351,26 @@ describe("Accounts with several accounts", () => {
 		);
 	});
 
+	it("rejects a URL that belongs to no account without echoing its credentials", async () => {
+		const { accounts } = twoAccounts();
+		await expect(
+			accounts.forCalendar("https://alex:s3cret@other.example.net/dav/cal/")
+		).rejects.toThrow(
+			"No configured account has a calendar at https://other.example.net/dav/cal/. Call list_calendars and pass a calendar's url unchanged."
+		);
+	});
+
+	it("routes a known calendar's URL with credentials added", async () => {
+		const { accounts, family } = twoAccounts();
+
+		const target = await accounts.forCalendar(
+			"https://alex:s3cret@family.example.org/dav/calendars/household/shared/"
+		);
+
+		expect(target.client).toBe(family);
+		expect(target.calendarUrl).toBe("/dav/calendars/household/shared/");
+	});
+
 	it("lists and routes a calendar outside every calendar home", async () => {
 		const personal = client("https://cal.example.com/dav", [
 			"/dav/calendars/alex/home/",

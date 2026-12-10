@@ -84,6 +84,7 @@ export function toAbsoluteUrl(href: string, baseUrl: string | undefined) {
  * whatever host a URL names, so a URL must be on the configured server or on
  * the calendar home that server pointed to (kept absolute), anything else
  * throws, and a path never starts with `//`, which would name another host.
+ * Neither the result nor the error carries a userinfo from `calendarUrl`.
  */
 export function toCalendarPath(
 	calendarUrl: string,
@@ -106,10 +107,13 @@ export function toCalendarPath(
 			return `${url.pathname}${url.search}`;
 		}
 		if (calendarHome && url.origin === new URL(calendarHome, base).origin) {
+			// Handed on to requests and their errors, so without a userinfo.
+			url.username = "";
+			url.password = "";
 			return url.toString();
 		}
 	}
 	throw new Error(
-		`${calendarUrl} is not on the configured CalDAV server. Call list_calendars and pass a calendar's url unchanged.`
+		`${redactCredentials(calendarUrl)} is not on the configured CalDAV server. Call list_calendars and pass a calendar's url unchanged.`
 	);
 }

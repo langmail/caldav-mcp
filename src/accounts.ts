@@ -148,7 +148,7 @@ export class Accounts {
 			(await this.#refresh().then(() => this.#find(calendarUrl)));
 		if (!account) {
 			throw new Error(
-				`No configured account has a calendar at ${calendarUrl}. Call list_calendars and pass a calendar's url unchanged.`
+				`No configured account has a calendar at ${redactCredentials(calendarUrl)}. Call list_calendars and pass a calendar's url unchanged.`
 			);
 		}
 		return {
