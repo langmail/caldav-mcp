@@ -126,6 +126,7 @@ describe("registerCompleteTodo", () => {
 
 	it("throws when the todo is not found", async () => {
 		const mockClient = {
+			getTodos: vi.fn().mockResolvedValue([]),
 			getTodosByHref: vi.fn().mockResolvedValue([]),
 			updateTodo: vi.fn(),
 		};
@@ -170,5 +171,64 @@ describe("registerCompleteTodo", () => {
 		const passed = mockClient.updateTodo.mock.calls[0]?.[1];
 		expect(typeof passed.alarms[0].trigger).not.toBe("string");
 		expect(String(passed.alarms[0].trigger)).toBe("2026-11-27T08:00:00Z");
+	});
+
+	it("completes a task stored under a filename other than its uid", async () => {
+		const stored = {
+			...existingTodo,
+			href: "/f/tasks/abc.ics",
+			uid: "abc@example",
+		};
+		const mockClient = {
+			getTodos: vi
+				.fn()
+				.mockResolvedValue([{ ...existingTodo, uid: "other" }, stored]),
+			getTodosByHref: vi.fn().mockResolvedValue([]),
+			updateTodo: vi.fn().mockResolvedValue({ uid: "abc@example" }),
+		};
+		const { server, getHandler } = makeServer();
+		registerCompleteTodo(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await handler({ calendarUrl: "/f/tasks/", uid: "abc@example" });
+
+		expect(mockClient.getTodosByHref).toHaveBeenCalledWith("/f/tasks/", [
+			"/f/tasks/abc@example.ics",
+		]);
+		expect(mockClient.updateTodo).toHaveBeenCalledWith(
+			"/f/tasks/",
+			expect.objectContaining({
+				href: "/f/tasks/abc.ics",
+				status: "COMPLETED",
+				uid: "abc@example",
+			})
+		);
+	});
+
+	it("does not list the calendar when the task is at its uid's href", async () => {
+		const mockClient = {
+			getTodos: vi.fn(),
+			getTodosByHref: vi.fn().mockResolvedValue([existingTodo]),
+			updateTodo: vi.fn().mockResolvedValue({ uid: "todo-123" }),
+		};
+		const { server, getHandler } = makeServer();
+		registerCompleteTodo(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await handler({ calendarUrl: "/f/tasks/", uid: "todo-123" });
+
+		expect(mockClient.getTodos).not.toHaveBeenCalled();
 	});
 });
