@@ -1,3 +1,9 @@
+## [2.7.1](https://github.com/langmail/caldav-mcp/compare/v2.7.0...v2.7.1) (2026-12-10)
+
+### Bug Fixes
+
+* **tools:** redact credentials in errors that echo a calendar URL ([#297](https://github.com/langmail/caldav-mcp/issues/297)) ([3fd20d1](https://github.com/langmail/caldav-mcp/commit/3fd20d17701a0a916208133ff738ff4b2043e851)), closes [#295](https://github.com/langmail/caldav-mcp/issues/295)
+
 # [2.7.0](https://github.com/langmail/caldav-mcp/compare/v2.6.0...v2.7.0) (2026-12-09)
 
 ### Features
