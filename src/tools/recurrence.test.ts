@@ -640,4 +640,84 @@ describe("expandEvents", () => {
 			)
 		).toEqual(["2026-12-10T15:00:00.000Z/2026-12-10T16:00:00.000Z"]);
 	});
+
+	it("reads a UTC RECURRENCE-ID of a this-and-following change in its zone", async () => {
+		const series = (tzid: string, recurrenceId: string) =>
+			resource(
+				[
+					`UID:utc-${tzid}`,
+					`DTSTART;TZID=${tzid}:20261020T090000`,
+					`DTEND;TZID=${tzid}:20261020T093000`,
+					"RRULE:FREQ=DAILY",
+				],
+				[
+					`UID:utc-${tzid}`,
+					`RECURRENCE-ID;RANGE=THISANDFUTURE:${recurrenceId}`,
+					`DTSTART;TZID=${tzid}:20261022T140000`,
+					`DTEND;TZID=${tzid}:20261022T143000`,
+				]
+			);
+		// Berlin has a VTIMEZONE in the resource, Tokyo is resolved by name.
+		expect(
+			await expand(
+				"2026-10-21T00:00:00Z",
+				"2026-10-27T00:00:00Z",
+				series("Europe/Berlin", "20261022T070000Z")
+			)
+		).toEqual([
+			"2026-10-21T07:00:00.000Z/2026-10-21T07:30:00.000Z",
+			"2026-10-22T12:00:00.000Z/2026-10-22T12:30:00.000Z",
+			"2026-10-23T12:00:00.000Z/2026-10-23T12:30:00.000Z",
+			"2026-10-24T12:00:00.000Z/2026-10-24T12:30:00.000Z",
+			// 14:00 in Berlin stays 14:00 after the change to winter time.
+			"2026-10-25T13:00:00.000Z/2026-10-25T13:30:00.000Z",
+			"2026-10-26T13:00:00.000Z/2026-10-26T13:30:00.000Z",
+		]);
+		expect(
+			await expand(
+				"2026-10-20T12:00:00Z",
+				"2026-10-24T00:00:00Z",
+				series("Asia/Tokyo", "20261022T000000Z")
+			)
+		).toEqual([
+			"2026-10-21T00:00:00.000Z/2026-10-21T00:30:00.000Z",
+			"2026-10-22T05:00:00.000Z/2026-10-22T05:30:00.000Z",
+			"2026-10-23T05:00:00.000Z/2026-10-23T05:30:00.000Z",
+		]);
+	});
+
+	it("hands over from one this-and-following change to the next", async () => {
+		expect(
+			await expand(
+				"2026-12-01T00:00:00Z",
+				"2026-12-06T00:00:00Z",
+				resource(
+					[
+						"UID:twice",
+						"DTSTART:20261201T120000Z",
+						"DTEND:20261201T130000Z",
+						"RRULE:FREQ=DAILY",
+					],
+					[
+						"UID:twice",
+						"RECURRENCE-ID;RANGE=THISANDFUTURE:20261202T120000Z",
+						"DTSTART:20261202T080000Z",
+						"DTEND:20261202T090000Z",
+					],
+					[
+						"UID:twice",
+						"RECURRENCE-ID;RANGE=THISANDFUTURE:20261204T120000Z",
+						"DTSTART:20261204T160000Z",
+						"DTEND:20261204T170000Z",
+					]
+				)
+			)
+		).toEqual([
+			"2026-12-01T12:00:00.000Z/2026-12-01T13:00:00.000Z",
+			"2026-12-02T08:00:00.000Z/2026-12-02T09:00:00.000Z",
+			"2026-12-03T08:00:00.000Z/2026-12-03T09:00:00.000Z",
+			"2026-12-04T16:00:00.000Z/2026-12-04T17:00:00.000Z",
+			"2026-12-05T16:00:00.000Z/2026-12-05T17:00:00.000Z",
+		]);
+	});
 });

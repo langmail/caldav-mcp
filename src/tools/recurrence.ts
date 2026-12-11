@@ -203,6 +203,47 @@ function parseMaster(master: Event & { ics: string }): ICAL.Event | undefined {
 }
 
 /**
+ * ical.js 2.2.1 moves the slots after a RANGE=THISANDFUTURE replacement by its
+ * DTSTART minus its RECURRENCE-ID read in DTSTART's zone, so a UTC
+ * RECURRENCE-ID (as in RFC 5545 3.8.4.4) next to a zoned DTSTART shifts every
+ * later slot by the zone's offset. Restating the RECURRENCE-ID in DTSTART's
+ * zone avoids that; issue #305 tracks the upstream report.
+ */
+function alignRangeIds(series: ICAL.Event): void {
+	for (const [, id] of series.rangeExceptions) {
+		const exception = series.exceptions[id] as ICAL.Event;
+		const { recurrenceId, startDate } = exception;
+		if (
+			recurrenceId.zone !== ICAL.Timezone.utcTimezone ||
+			startDate.zone === ICAL.Timezone.utcTimezone ||
+			startDate.isDate
+		) {
+			continue;
+		}
+		const tzid = exception.component
+			.getFirstProperty("dtstart")
+			?.getParameter("tzid");
+		const formatter =
+			typeof tzid === "string" && startDate.zone === ICAL.Timezone.localTimezone
+				? formatterFor(tzid)
+				: undefined;
+		if (!formatter) {
+			exception.recurrenceId = recurrenceId.convertToZone(startDate.zone);
+			continue;
+		}
+		const wall = new Date(wallClockMs(formatter, recurrenceId.toJSDate()));
+		const local = startDate.clone();
+		local.year = wall.getUTCFullYear();
+		local.month = wall.getUTCMonth() + 1;
+		local.day = wall.getUTCDate();
+		local.hour = wall.getUTCHours();
+		local.minute = wall.getUTCMinutes();
+		local.second = wall.getUTCSeconds();
+		exception.recurrenceId = local;
+	}
+}
+
+/**
  * How far past its slot a RANGE=THISANDFUTURE replacement can reach: its
  * move plus its duration. ical.js applies these replacements to every later
  * slot, until the next one takes over.
@@ -266,6 +307,7 @@ function walkSeries(
 	const replaced = new Set(
 		replacements.map((event) => event.recurrenceId?.getTime())
 	);
+	alignRangeIds(series);
 	const reach = rangeReachMs(series);
 	const durationMs = Math.max(
 		master.end.getTime() - master.start.getTime(),
