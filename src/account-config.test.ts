@@ -321,4 +321,85 @@ describe("parseAccountsConfig", () => {
 			},
 		]);
 	});
+
+	describe("plain http:// base URLs", () => {
+		const single = (baseUrl: string, extra: NodeJS.ProcessEnv = {}) => ({
+			CALDAV_BASE_URL: baseUrl,
+			CALDAV_PASSWORD: "secret",
+			CALDAV_USERNAME: "alex",
+			...extra,
+		});
+
+		it("refuses one on another host for the unnamed account", () => {
+			const message = thrownMessage(() =>
+				parseAccountsConfig(single("http://cal.example.com:5232"))
+			);
+			expect(message).toContain("CALDAV_BASE_URL");
+			expect(message).toContain("CALDAV_ALLOW_INSECURE_HTTP=true");
+		});
+
+		it("refuses one on another host for a named account", () => {
+			const message = thrownMessage(() =>
+				parseAccountsConfig({
+					CALDAV_ACCOUNTS: "personal,family",
+					...personal,
+					...family,
+					CALDAV_FAMILY_BASE_URL: "http://family.example.org/dav",
+				})
+			);
+			expect(message).toContain("CALDAV_FAMILY_BASE_URL");
+			expect(message).toContain("CALDAV_ALLOW_INSECURE_HTTP=true");
+		});
+
+		it.each([
+			"http://localhost:5232",
+			"http://127.0.0.1:5232",
+			"http://127.1.2.3/dav",
+			"http://[::1]:5232",
+		])("allows loopback %s", (baseUrl) => {
+			expect(parseAccountsConfig(single(baseUrl))[0]?.baseUrl).toBe(baseUrl);
+		});
+
+		it("allows another host with CALDAV_ALLOW_INSECURE_HTTP=true", () => {
+			expect(
+				parseAccountsConfig(
+					single("http://cal.example.com:5232", {
+						CALDAV_ALLOW_INSECURE_HTTP: "true",
+					})
+				)
+			).toHaveLength(1);
+			expect(
+				parseAccountsConfig({
+					CALDAV_ACCOUNTS: "family",
+					...family,
+					CALDAV_ALLOW_INSECURE_HTTP: "true",
+					CALDAV_FAMILY_BASE_URL: "http://family.example.org/dav",
+				})
+			).toHaveLength(1);
+		});
+
+		it("keeps refusing for any value other than true", () => {
+			expect(
+				thrownMessage(() =>
+					parseAccountsConfig(
+						single("http://cal.example.com", {
+							CALDAV_ALLOW_INSECURE_HTTP: "1",
+						})
+					)
+				)
+			).toContain("CALDAV_ALLOW_INSECURE_HTTP=true");
+		});
+
+		it("covers calendar homes, which must share the base URL's origin", () => {
+			expect(
+				thrownMessage(() =>
+					parseAccountsConfig(
+						single("https://cal.example.com", {
+							CALDAV_CALENDAR_HOMES: "http://cal.example.com/family/",
+						})
+					)
+				)
+			).toContain("is not on the account's server");
+		});
+	});
 });

@@ -7,6 +7,8 @@ import { NOT_CONFIGURED } from "./accounts.js";
 
 // Only CalDAV is faked: index.ts, the HTTP server and the MCP server are real.
 vi.mock("ts-caldav");
+// The host runtime's TLS library must not add a stderr line to these tests.
+vi.mock("./tls-check.js", () => ({ postQuantumWarning: () => undefined }));
 
 const LISTENING = /listening on (?<url>http:\/\/\S+\/mcp)/u;
 const ORIGINAL_ARGV = process.argv;
