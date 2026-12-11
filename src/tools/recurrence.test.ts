@@ -585,7 +585,11 @@ describe("expandEvents for a series that began long ago", () => {
 		expect(starts.at(-1)).toBe("2026-08-17T23:00:00.000Z");
 	});
 
-	/** Every start in the window, walking the rule from DTSTART without limit. */
+	/**
+	 * Every start in the window, walking the rule from DTSTART without limit.
+	 * ical.js reads a TZID here by the process zone, which vitest sets to
+	 * Europe/Berlin, the only zone these cases use.
+	 */
 	function fullWalk(ics: string, start: string, end: string): string[] {
 		const vevent = new ICAL.Component(ICAL.parse(ics)).getFirstSubcomponent(
 			"vevent"
@@ -665,6 +669,28 @@ describe("expandEvents for a series that began long ago", () => {
 			],
 			"2026-03-28T00:00:00Z",
 			"2026-03-31T00:00:00Z",
+		],
+		[
+			"hourly with INTERVAL=5 through the spring-forward gap",
+			[
+				"DTSTART;TZID=Europe/Berlin:20100101T023000",
+				"DTEND;TZID=Europe/Berlin:20100101T024500",
+				"RRULE:FREQ=HOURLY;INTERVAL=5",
+			],
+			"2026-03-27T00:00:00Z",
+			"2026-03-31T00:00:00Z",
+		],
+		[
+			"daily with an RDATE between DTSTART and the window",
+			[
+				"DTSTART:20000101T120000Z",
+				"DTEND:20000101T130000Z",
+				"RRULE:FREQ=DAILY;INTERVAL=4",
+				"RDATE:20150615T080000Z",
+				"RDATE:20260818T080000Z",
+			],
+			"2026-08-15T00:00:00Z",
+			"2026-08-25T00:00:00Z",
 		],
 		[
 			"minutely with BYHOUR",

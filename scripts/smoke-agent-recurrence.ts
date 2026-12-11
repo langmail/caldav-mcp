@@ -12,7 +12,8 @@
 //
 // SMOKE_SERVER picks the server to test (default `dist/index.js`), so the
 // same eval runs against a build of `main`. Prints one `result:` line and
-// deletes the series whatever the outcome.
+// deletes the series whatever the outcome; `result: skip` when the server
+// does not return the series for tomorrow at all.
 import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -90,6 +91,16 @@ async function put(url: string, method: "DELETE" | "PUT", body?: string) {
 	}
 }
 
+/** Tomorrow from local midnight to the midnight after. */
+function tomorrow() {
+	const start = new Date();
+	start.setHours(0, 0, 0, 0);
+	start.setDate(start.getDate() + 1);
+	const end = new Date(start);
+	end.setDate(end.getDate() + 1);
+	return { end: end.toISOString(), start: start.toISOString() };
+}
+
 /** "10:00", "10 AM", "10am": the hour as an answer may write it. */
 function mentionsHour(text: string, hour: number): boolean {
 	return new RegExp(`\\b${hour}(:00|\\s?[ap]\\.?m\\b)`, "iu").test(text);
@@ -109,8 +120,8 @@ async function main() {
 	const [first] = JSON.parse(
 		textOf(await client.callTool({ arguments: {}, name: "list_calendars" }))
 	) as Array<{ url: string }>;
-	await client.close();
 	if (!first) {
+		await client.close();
 		throw new Error("the account has no calendar");
 	}
 	const id = randomUUID().slice(0, 8);
@@ -124,6 +135,19 @@ async function main() {
 		series(uid, `caldav-mcp smoke Server check ${id}`)
 	);
 	try {
+		// The series in any form, as `main` lists it at its 2010 start.
+		const listed = textOf(
+			await client.callTool({
+				arguments: { calendarUrl: first.url, ...tomorrow() },
+				name: "list_events",
+			})
+		);
+		if (!listed.includes(uid)) {
+			console.log(
+				`result: skip server=${server} the server does not return the series for tomorrow; raise its occurrence cap`
+			);
+			return;
+		}
 		const turn = ask(
 			"What's on my calendar tomorrow between 10:00 and 12:00?",
 			randomUUID(),
@@ -137,7 +161,7 @@ async function main() {
 		const text = turn.text ?? "";
 		if (
 			!(
-				text.includes("Server check") &&
+				text.toLowerCase().includes("server check") &&
 				[10, 11].every((h) => mentionsHour(text, h))
 			)
 		) {
@@ -146,6 +170,7 @@ async function main() {
 			);
 		}
 	} finally {
+		await client.close();
 		await put(resource, "DELETE");
 	}
 

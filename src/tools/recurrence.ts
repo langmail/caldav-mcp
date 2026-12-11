@@ -18,8 +18,8 @@ import type { Event } from "ts-caldav";
 
 /**
  * Stops a rule that would take too long to reach the window. A rule that
- * `seedFor` cannot start near the window walks from DTSTART, where this
- * covers about 50 years of a weekly rule.
+ * `seedFor` does not start near the window walks from DTSTART, where this
+ * covers about 55 years of a daily rule with COUNT.
  */
 const MAX_STEPS = 20_000;
 
@@ -249,8 +249,9 @@ function seedFor(series: ICAL.Event, lower: number): ICAL.Time | undefined {
 		start.second
 	);
 	const periodMs = unit * (rule.interval || 1) * 1000;
-	// A day of margin for the zone offset between wall clock and `lower`.
-	const periods = Math.floor((lower - DAY_MS - wallStart) / periodMs) - 1;
+	// `lower` already carries a day of margin, which covers the zone offset
+	// between wall clock and instant; one more period keeps the seed before it.
+	const periods = Math.floor((lower - wallStart) / periodMs) - 1;
 	if (periods <= 0) {
 		return undefined;
 	}
