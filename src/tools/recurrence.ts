@@ -17,12 +17,22 @@ import type { Event } from "ts-caldav";
  */
 
 /**
- * Stops a rule that would take too long to reach the window. The walk starts
- * at DTSTART, so this covers a daily series from 1972 onwards.
+ * Stops a rule that would take too long to reach the window. A rule that
+ * `seedFor` does not start near the window walks from DTSTART, where this
+ * covers about 55 years of a daily rule with COUNT.
  */
 const MAX_STEPS = 20_000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The length of one period, for the frequencies whose period is fixed. */
+const PERIOD_SECONDS: Partial<Record<string, number>> = {
+	DAILY: 24 * 60 * 60,
+	HOURLY: 60 * 60,
+	MINUTELY: 60,
+	SECONDLY: 1,
+	WEEKLY: 7 * 24 * 60 * 60,
+};
 
 /**
  * ts-caldav before 0.4.5 wrote UNTIL in ISO 8601 extended form, which ical.js
@@ -203,6 +213,56 @@ function parseMaster(master: Event & { ics: string }): ICAL.Event | undefined {
 }
 
 /**
+ * Where to start walking a series so that the walk takes as many steps for a
+ * series that began in 1990 as for one that began last year: DTSTART plus the
+ * whole periods of the rule that end before the window. Undefined when the
+ * walk starts at DTSTART: rules with COUNT, which counts from DTSTART, rules
+ * whose period has no fixed length (MONTHLY, YEARLY), several RRULEs, and
+ * series that began shortly before the window.
+ *
+ * ical.js documents no start other than DTSTART for `ICAL.Event#iterator`.
+ * Seeded with DTSTART plus whole periods, it walks the same slots;
+ * `recurrence.test.ts` compares both walks, so an ical.js release that
+ * changes this fails there. The seed itself is always yielded first, whether
+ * the rule matches it or not, so it lies a period before `lower`, where the
+ * walk drops it.
+ */
+function seedFor(series: ICAL.Event, lower: number): ICAL.Time | undefined {
+	const rules = series.component.getAllProperties("rrule");
+	const rule = rules[0]?.getFirstValue();
+	if (rules.length !== 1 || !(rule instanceof ICAL.Recur) || rule.count) {
+		return undefined;
+	}
+	const unit = PERIOD_SECONDS[rule.freq];
+	if (unit === undefined) {
+		return undefined;
+	}
+	const start = series.startDate;
+	// Wall clock read as UTC, as ical.js steps through the rule: a whole
+	// period is the same wall-clock span across a daylight saving change.
+	const wallStart = Date.UTC(
+		start.year,
+		start.month - 1,
+		start.day,
+		start.hour,
+		start.minute,
+		start.second
+	);
+	const periodMs = unit * (rule.interval || 1) * 1000;
+	// `lower` already carries a day of margin, which covers the zone offset
+	// between wall clock and instant; one more period keeps the seed before it.
+	const periods = Math.floor((lower - wallStart) / periodMs) - 1;
+	if (periods <= 0) {
+		return undefined;
+	}
+	const seed = start.clone();
+	const seconds = periods * (periodMs / 1000);
+	const days = Math.floor(seconds / (24 * 60 * 60));
+	seed.adjust(days, 0, 0, seconds - days * 24 * 60 * 60);
+	return seed;
+}
+
+/**
  * The occurrences of one series that overlap the window, except the slots a
  * replacement stands in for. Undefined when the rule takes too many steps to
  * reach the window.
@@ -223,7 +283,7 @@ function walkSeries(
 	const upper = windowEnd.getTime() + DAY_MS;
 
 	const found: Occurrence[] = [];
-	const iterator = series.iterator();
+	const iterator = series.iterator(seedFor(series, lower - durationMs));
 	for (let step = 0; step < MAX_STEPS; step += 1) {
 		const next: ICAL.Time | ICAL.Period | null = iterator.next();
 		if (!next) {
