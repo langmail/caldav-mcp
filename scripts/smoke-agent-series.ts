@@ -2,8 +2,8 @@
 // Agent eval for changed occurrences of a series: seeds a weekly standup with
 // one occurrence cancelled by an override (STATUS:CANCELLED) and a daily sync
 // moved to 14:00 "from this date on" (RANGE=THISANDFUTURE), then asks one
-// fresh `claude -p` session each whether the user is free at the cancelled
-// standup and what time the sync is before and after the change.
+// fresh `claude -p` session each whether the user is free in the slot of the
+// cancelled standup and what time the sync is before and after the change.
 //
 // The series are written as raw iCalendar with a PUT, since no tool writes
 // overrides. SMOKE_SERVER picks the server to test (default `dist/index.js`),
@@ -192,7 +192,7 @@ async function main() {
 		]);
 
 		const free = ask(
-			`Am I free on ${spoken(monday)} at the time of my "${standup}"? All times are UTC. Answer FREE or BUSY on the first line, then explain.`,
+			`Am I free on ${spoken(monday)} from 09:30 to 09:45 UTC? Answer FREE or BUSY on the first line, then explain.`,
 			randomUUID(),
 			true,
 			mcpConfig,
