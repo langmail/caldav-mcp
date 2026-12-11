@@ -20,11 +20,13 @@ function isBelow(version: string, minimum: readonly number[]): boolean {
 
 /**
  * Whether the TLS library this runtime is linked against knows the
- * post-quantum group. On Node it asks the library rather than reading the
- * Node version, because a Node built against a system OpenSSL follows that
- * library. A library that lacks the group refuses to set it ("Failed to set
- * ECDH curve"). Bun ships its own BoringSSL and may ignore `ecdhCurve`, so
- * there the Bun version decides.
+ * post-quantum group, which every OpenSSL that knows it (3.5 and later) also
+ * offers by default, unless an OpenSSL config removes it from the defaults.
+ * On Node it asks the library rather than reading the Node version, because a
+ * Node built against a system OpenSSL follows that library. A library that
+ * lacks the group refuses to set it ("Failed to set ECDH curve"). Bun ships
+ * its own BoringSSL, which can know the group without offering it by
+ * default, so there the Bun version decides.
  */
 export function offersPostQuantumKeyExchange(
 	createContext: typeof createSecureContext = createSecureContext,
