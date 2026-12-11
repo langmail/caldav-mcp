@@ -452,6 +452,9 @@ function serverEnv(): Record<string, string> {
 		...(process.env.CALDAV_CALENDAR_HOMES && {
 			CALDAV_CALENDAR_HOMES: process.env.CALDAV_CALENDAR_HOMES,
 		}),
+		...(process.env.CALDAV_INSECURE_TLS && {
+			CALDAV_INSECURE_TLS: process.env.CALDAV_INSECURE_TLS,
+		}),
 		CALDAV_PASSWORD: requireEnv("CALDAV_PASSWORD"),
 		CALDAV_USERNAME: requireEnv("CALDAV_USERNAME"),
 		PATH: process.env.PATH ?? "",

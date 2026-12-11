@@ -52,6 +52,13 @@
 					"isRequired": false,
 					"format": "string",
 					"isSecret": false
+				},
+				{
+					"name": "CALDAV_INSECURE_TLS",
+					"description": "Optional and insecure: true skips certificate checks for the CalDAV connection only, for a server with a self-signed certificate. Prefer NODE_EXTRA_CA_CERTS, which trusts the certificate and keeps the checks on",
+					"isRequired": false,
+					"format": "string",
+					"isSecret": false
 				}
 			]
 		}

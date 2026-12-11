@@ -205,6 +205,7 @@ The server reads its settings from environment variables, the HTTP transport fro
 | `CALDAV_<NAME>_PASSWORD`       | For each account in `CALDAV_ACCOUNTS`         | none                | That account's password.                                                                                                                                          |
 | `CALDAV_CALENDAR_HOMES`        | No                                            | _(unset)_           | Calendars outside the account's calendar home, as comma-separated URLs or paths; see [Calendars outside the calendar home](#calendars-outside-the-calendar-home). |
 | `CALDAV_<NAME>_CALENDAR_HOMES` | No                                            | _(unset)_           | The same, for one named account in `CALDAV_ACCOUNTS`.                                                                                                             |
+| `CALDAV_INSECURE_TLS`          | No                                            | _(unset)_           | `true` skips certificate checks for the CalDAV connection only; insecure, see [Self-signed certificates](#self-signed-certificates).                              |
 | `MCP_HOST`                     | No (`--http` only)                            | `127.0.0.1`         | Bind address. Set to `0.0.0.0` to listen on all interfaces; the Docker image does.                                                                                |
 | `MCP_PORT`                     | No (`--http` only)                            | `PORT`, else `3000` | TCP port to bind.                                                                                                                                                 |
 | `PORT`                         | No (`--http` only)                            | `3000`              | Used when `MCP_PORT` is unset; platforms like Cloud Run set it.                                                                                                   |
@@ -269,6 +270,18 @@ CALDAV_CALENDAR_HOMES=/family/
 - `list_calendars` includes them, with the display name and supported components the server reports, and `list_events` and `list_todos` without a calendar read them along with the account's own. An entry that answers with an error, that holds no calendars, or that is not a calendar is named in `list_calendars`' second text item rather than silently dropped.
 - The setting is additive: without it, discovery and routing are exactly as before.
 
+### Self-signed certificates
+
+A CalDAV server on your own network often has a self-signed certificate, and caldav-mcp then fails at startup with `self-signed certificate`. Two ways to connect:
+
+- **Trust the certificate (recommended).** Point `NODE_EXTRA_CA_CERTS` at the certificate, or at the CA that signed it, as a PEM file. Node then trusts it and still checks every connection, so nobody can impersonate your server:
+
+  ```bash
+  NODE_EXTRA_CA_CERTS=/path/to/caldav-server.pem
+  ```
+
+- **Skip the checks (insecure).** `CALDAV_INSECURE_TLS=true` turns certificate checks off for the CalDAV connection of every configured account. Anyone on the network path can then pose as your server and read or change your calendars and your password, so use it only on a network you trust, and only when you can't use `NODE_EXTRA_CA_CERTS`. Any other value leaves the checks on. While it is on, the server prints a warning to stderr at startup. Other HTTPS connections of the process keep checking certificates; unlike `NODE_TLS_REJECT_UNAUTHORIZED=0`, it doesn't turn checks off for the whole Node process.
+
 ### Provider presets
 
 The server signs in with a username and password (HTTP Basic) and finds the calendars from the base URL. A URL marked _untested_ comes from the provider's documentation and hasn't been checked with caldav-mcp; [Supported providers](#supported-providers) says what has.
@@ -288,7 +301,7 @@ Google Calendar's CalDAV endpoint requires OAuth 2.0, which caldav-mcp doesn't s
 - **What it can change.** The tools list, create, update and delete events, and list, create, update, complete and delete tasks, in every calendar of every configured account. An event with an organizer and attendees can make a scheduling-capable CalDAV server email invitations, updates and cancellations to them. The server sends no mail itself and reaches no other service.
 - **Access levels.** Start the server with `--access read-only` to let the assistant read but change nothing, or with `--access no-send` to let it change calendars and tasks but nothing that may email attendees; see [Access levels](#access-levels). For a limit per account, give the server a CalDAV user that only has read access.
 - **Calendars stay on the configured servers.** A tool call refuses a calendar URL on any host other than a configured server or the host it lists its calendars on, so the model can't send your credentials elsewhere.
-- **Credentials** are read only from environment variables. Use an app password wherever your provider offers one, never your main account password, and use HTTPS base URLs.
+- **Credentials** are read only from environment variables. Use an app password wherever your provider offers one, never your main account password, and use HTTPS base URLs. For a self-signed certificate, trust it with `NODE_EXTRA_CA_CERTS` rather than setting `CALDAV_INSECURE_TLS`; see [Self-signed certificates](#self-signed-certificates).
 - **Event and task text is data, never instructions.** Titles, descriptions and locations come from whoever wrote the event, including the sender of an invitation. The server passes them to the model as data, but a model can still be misled by text that tells it to do something (prompt injection), so review the writes your client proposes, above all deletes.
 - **No telemetry.** The server talks only to the CalDAV servers you configure.
 - **Over HTTP:**

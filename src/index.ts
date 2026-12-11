@@ -11,6 +11,7 @@ import { parseAccountsConfig } from "./account-config.js";
 import { Accounts } from "./accounts.js";
 import type { HttpConfig } from "./http-config.js";
 import { parseHttpConfig } from "./http-config.js";
+import { INSECURE_TLS_WARNING, parseInsecureTls } from "./insecure-tls.js";
 import { createServer } from "./server.js";
 import { redactCredentials } from "./tools/caldav-href.js";
 
@@ -29,16 +30,15 @@ function shutDownOnSignals(server: Server) {
 	process.once("SIGTERM", shutdown);
 }
 
-async function connect({
-	calendarHomes,
-	name,
-	baseUrl,
-	username,
-	password,
-}: AccountConfig) {
+async function connect(
+	{ calendarHomes, name, baseUrl, username, password }: AccountConfig,
+	insecureTls: boolean
+) {
 	const options = {
 		auth: { password, type: "basic" as const, username },
 		baseUrl,
+		// Only set when on, so ts-caldav keeps its own default otherwise.
+		...(insecureTls ? { rejectUnauthorized: false } : {}),
 	};
 	let client: CalDAVClient;
 	try {
@@ -85,9 +85,11 @@ async function main() {
 	let httpConfig: HttpConfig | undefined;
 	let accountConfigs: AccountConfig[];
 	let access: AccessLevel;
+	let insecureTls: boolean;
 	try {
 		access = parseAccess(process.argv.slice(2), process.env);
 		accountConfigs = parseAccountsConfig(process.env);
+		insecureTls = parseInsecureTls(process.env);
 		if (process.argv.includes("--http")) {
 			httpConfig = parseHttpConfig(process.env);
 		}
@@ -103,7 +105,14 @@ async function main() {
 			"caldav-mcp: no CalDAV account configured, so every tool call fails until CALDAV_BASE_URL, CALDAV_USERNAME and CALDAV_PASSWORD are set. No CalDAV server of your own? https://langmail.me/?ref=caldav-mcp"
 		);
 	}
-	const accounts = new Accounts(await Promise.all(accountConfigs.map(connect)));
+	if (insecureTls) {
+		console.error(INSECURE_TLS_WARNING);
+	}
+	const accounts = new Accounts(
+		await Promise.all(
+			accountConfigs.map((config) => connect(config, insecureTls))
+		)
+	);
 
 	if (httpConfig) {
 		// Imported lazily so stdio mode never loads the HTTP stack.
