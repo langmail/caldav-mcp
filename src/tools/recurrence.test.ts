@@ -523,4 +523,121 @@ describe("expandEvents", () => {
 			"2026-08-18T15:00:00.000Z/2026-08-18T16:00:00.000Z",
 		]);
 	});
+
+	it("leaves out an occurrence cancelled by an override", async () => {
+		expect(
+			await expand(
+				"2026-11-30T00:00:00Z",
+				"2026-12-22T00:00:00Z",
+				resource(
+					[
+						"UID:standup",
+						"DTSTART;TZID=Europe/Berlin:20261130T093000",
+						"DTEND;TZID=Europe/Berlin:20261130T094500",
+						"RRULE:FREQ=WEEKLY;BYDAY=MO",
+					],
+					[
+						"UID:standup",
+						"RECURRENCE-ID;TZID=Europe/Berlin:20261207T093000",
+						"DTSTART;TZID=Europe/Berlin:20261207T093000",
+						"DTEND;TZID=Europe/Berlin:20261207T094500",
+						"STATUS:CANCELLED",
+					]
+				)
+			)
+		).toEqual([
+			"2026-11-30T08:30:00.000Z/2026-11-30T08:45:00.000Z",
+			"2026-12-14T08:30:00.000Z/2026-12-14T08:45:00.000Z",
+			"2026-12-21T08:30:00.000Z/2026-12-21T08:45:00.000Z",
+		]);
+	});
+
+	it("leaves out a cancelled event that does not recur", async () => {
+		expect(
+			await expand(
+				"2026-12-01T00:00:00Z",
+				"2026-12-02T00:00:00Z",
+				resource([
+					"UID:cancelled",
+					"DTSTART:20261201T100000Z",
+					"DTEND:20261201T110000Z",
+					"STATUS:CANCELLED",
+				]),
+				resource([
+					"UID:confirmed",
+					"DTSTART:20261201T120000Z",
+					"DTEND:20261201T130000Z",
+					"STATUS:CONFIRMED",
+				])
+			)
+		).toEqual(["2026-12-01T12:00:00.000Z/2026-12-01T13:00:00.000Z"]);
+	});
+
+	it("applies a this-and-following change to every later occurrence", async () => {
+		const events = await eventsFrom(
+			resource(
+				[
+					"UID:sync",
+					"SUMMARY:Daily sync",
+					"DTSTART;TZID=Europe/Berlin:20261130T090000",
+					"DTEND;TZID=Europe/Berlin:20261130T093000",
+					"RRULE:FREQ=DAILY",
+					"EXDATE;TZID=Europe/Berlin:20261205T090000",
+				],
+				[
+					"UID:sync",
+					"SUMMARY:Afternoon sync",
+					"RECURRENCE-ID;RANGE=THISANDFUTURE;TZID=Europe/Berlin:20261202T090000",
+					"DTSTART;TZID=Europe/Berlin:20261202T140000",
+					"DTEND;TZID=Europe/Berlin:20261202T150000",
+				],
+				[
+					"UID:sync",
+					"SUMMARY:Sync with guests",
+					"RECURRENCE-ID;TZID=Europe/Berlin:20261204T090000",
+					"DTSTART;TZID=Europe/Berlin:20261204T160000",
+					"DTEND;TZID=Europe/Berlin:20261204T170000",
+				]
+			)
+		);
+		expect(
+			expandEvents(
+				events,
+				new Date("2026-11-30T23:00:00Z"),
+				new Date("2026-12-06T23:00:00Z")
+			).map(
+				(o) =>
+					`${o.start.toISOString()}/${o.end.toISOString()} ${o.event.summary}`
+			)
+		).toEqual([
+			"2026-12-01T08:00:00.000Z/2026-12-01T08:30:00.000Z Daily sync",
+			"2026-12-02T13:00:00.000Z/2026-12-02T14:00:00.000Z Afternoon sync",
+			"2026-12-03T13:00:00.000Z/2026-12-03T14:00:00.000Z Afternoon sync",
+			"2026-12-04T15:00:00.000Z/2026-12-04T16:00:00.000Z Sync with guests",
+			"2026-12-06T13:00:00.000Z/2026-12-06T14:00:00.000Z Afternoon sync",
+		]);
+	});
+
+	it("lists a this-and-following change that moves occurrences into the window", async () => {
+		expect(
+			await expand(
+				"2026-12-10T12:00:00Z",
+				"2026-12-11T00:00:00Z",
+				resource(
+					[
+						"UID:moved",
+						"DTSTART:20261201T090000Z",
+						"DTEND:20261201T100000Z",
+						"RRULE:FREQ=WEEKLY",
+					],
+					[
+						"UID:moved",
+						"RECURRENCE-ID;RANGE=THISANDFUTURE:20261201T090000Z",
+						"DTSTART:20261203T150000Z",
+						"DTEND:20261203T160000Z",
+					]
+				)
+			)
+		).toEqual(["2026-12-10T15:00:00.000Z/2026-12-10T16:00:00.000Z"]);
+	});
 });

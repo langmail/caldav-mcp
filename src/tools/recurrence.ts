@@ -203,6 +203,54 @@ function parseMaster(master: Event & { ics: string }): ICAL.Event | undefined {
 }
 
 /**
+ * How far past its slot a RANGE=THISANDFUTURE replacement can reach: its
+ * move plus its duration. ical.js applies these replacements to every later
+ * slot, until the next one takes over.
+ */
+function rangeReachMs(series: ICAL.Event): number {
+	const reaches = series.rangeExceptions.map(([, id]) => {
+		const exception = series.exceptions[id] as ICAL.Event;
+		const { endDate, recurrenceId, startDate } = exception;
+		const moved = Math.abs(startDate.toUnixTime() - recurrenceId.toUnixTime());
+		const duration = Math.max(endDate.toUnixTime() - startDate.toUnixTime(), 0);
+		return (moved + duration) * 1000;
+	});
+	return Math.max(0, ...reaches);
+}
+
+/**
+ * The occurrence of one slot, with the details of the master or of the
+ * RANGE=THISANDFUTURE replacement that governs the slot.
+ */
+function occurrenceAt(
+	series: ICAL.Event,
+	master: Event,
+	replacements: readonly Event[],
+	next: ICAL.Time | ICAL.Period
+): Occurrence {
+	const slot = next instanceof ICAL.Period ? next.start : next;
+	const details = series.getOccurrenceDetails(slot);
+	if (details.item === series) {
+		const end = next instanceof ICAL.Period ? next.getEnd() : details.endDate;
+		return {
+			end: toInstant(end, master.endTzid ?? master.startTzid),
+			event: master,
+			recurring: true,
+			start: toInstant(slot, master.startTzid),
+		};
+	}
+	const id = toInstant(details.item.recurrenceId, master.startTzid).getTime();
+	const event =
+		replacements.find((r) => r.recurrenceId?.getTime() === id) ?? master;
+	return {
+		end: toInstant(details.endDate, event.endTzid ?? event.startTzid),
+		event,
+		recurring: true,
+		start: toInstant(details.startDate, event.startTzid),
+	};
+}
+
+/**
  * The occurrences of one series that overlap the window, except the slots a
  * replacement stands in for. Undefined when the rule takes too many steps to
  * reach the window.
@@ -210,17 +258,23 @@ function parseMaster(master: Event & { ics: string }): ICAL.Event | undefined {
 function walkSeries(
 	series: ICAL.Event,
 	master: Event,
-	replaced: ReadonlySet<number | undefined>,
+	replacements: readonly Event[],
 	windowStart: Date,
 	windowEnd: Date
 ): Occurrence[] | undefined {
-	const { endTzid, startTzid } = master;
-	const { duration } = series;
-	const durationMs = Math.max(master.end.getTime() - master.start.getTime(), 0);
+	// A replacement stands in for the slot its RECURRENCE-ID names.
+	const replaced = new Set(
+		replacements.map((event) => event.recurrenceId?.getTime())
+	);
+	const reach = rangeReachMs(series);
+	const durationMs = Math.max(
+		master.end.getTime() - master.start.getTime(),
+		reach
+	);
 	// ical.js reads floating and whole-day times as UTC here; a day of margin
 	// covers every zone offset before the exact comparison below.
 	const lower = windowStart.getTime() - DAY_MS;
-	const upper = windowEnd.getTime() + DAY_MS;
+	const upper = windowEnd.getTime() + DAY_MS + reach;
 
 	const found: Occurrence[] = [];
 	const iterator = series.iterator();
@@ -238,19 +292,12 @@ function walkSeries(
 		if (rough + durationMs < lower) {
 			continue;
 		}
-		const start = toInstant(slot, startTzid);
-		if (replaced.has(start.getTime())) {
+		if (replaced.has(toInstant(slot, master.startTzid).getTime())) {
 			continue;
 		}
-		let endTime = slot.clone();
-		if (next instanceof ICAL.Period) {
-			endTime = next.getEnd();
-		} else {
-			endTime.addDuration(duration);
-		}
-		const end = toInstant(endTime, endTzid ?? startTzid);
-		if (overlaps(start, end, windowStart, windowEnd)) {
-			found.push({ end, event: master, recurring: true, start });
+		const occurrence = occurrenceAt(series, master, replacements, next);
+		if (overlaps(occurrence.start, occurrence.end, windowStart, windowEnd)) {
+			found.push(occurrence);
 		}
 	}
 	return undefined;
@@ -274,13 +321,9 @@ function expandSeries(
 	if (!series?.isRecurring()) {
 		return undefined;
 	}
-	// A replacement stands in for the slot its RECURRENCE-ID names.
-	const replaced = new Set(
-		replacements.map((event) => event.recurrenceId?.getTime())
-	);
 	let found: Occurrence[] | undefined;
 	try {
-		found = walkSeries(series, master, replaced, windowStart, windowEnd);
+		found = walkSeries(series, master, replacements, windowStart, windowEnd);
 	} catch {
 		// A rule ical.js cannot walk lists the series as the server sent it,
 		// rather than failing the whole calendar.
@@ -295,7 +338,7 @@ function expandSeries(
 	if (
 		!(
 			master.recurrenceRule ||
-			replaced.has(first) ||
+			replacements.some((event) => event.recurrenceId?.getTime() === first) ||
 			found.some((o) => o.start.getTime() === first)
 		) &&
 		overlaps(master.start, master.end, windowStart, windowEnd)
@@ -317,7 +360,8 @@ function expandSeries(
  * A series arrives as a master with its rule plus one event per instance that
  * was moved or changed, all sharing a uid and carrying RECURRENCE-ID. Each
  * replacement is listed in place of the slot it stands in for. Events that do
- * not recur are listed as the server returned them.
+ * not recur are listed as the server returned them. Cancelled events and
+ * occurrences (STATUS:CANCELLED) are left out.
  */
 export function expandEvents(
 	events: readonly Event[],
@@ -356,5 +400,9 @@ export function expandEvents(
 		out.push(...(expanded ?? group.map(asListed)));
 	}
 
-	return out.sort((a, b) => a.start.getTime() - b.start.getTime());
+	// A cancelled event, series or occurrence does not take place, so it is
+	// left out the way an EXDATE leaves a slot out.
+	return out
+		.filter(({ event }) => event.status !== "CANCELLED")
+		.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
