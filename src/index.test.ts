@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // Mock all dependencies before any imports
 vi.mock("ts-caldav");
+// The host runtime's TLS library must not add a stderr line to these tests.
+vi.mock("./tls-check.js", () => ({ postQuantumWarning: () => undefined }));
 vi.mock("@modelcontextprotocol/server/stdio");
 vi.mock("./server.js");
 

@@ -1,3 +1,4 @@
+import { isLoopbackHost } from "./http-config.js";
 import { redactCredentials } from "./tools/caldav-href.js";
 
 export interface AccountConfig {
@@ -76,6 +77,34 @@ function parseCalendarHomes(
 	});
 }
 
+const ALLOW_INSECURE_HTTP = "CALDAV_ALLOW_INSECURE_HTTP";
+// URL keeps the brackets around an IPv6 hostname such as [::1].
+const IPV6_BRACKETS = /^\[(?<address>.*)\]$/u;
+
+/**
+ * Refuses an `http://` base URL on a host other than loopback, where the
+ * Basic credentials and calendar data would cross the network in cleartext,
+ * unless `CALDAV_ALLOW_INSECURE_HTTP=true`. Calendar homes must share the
+ * base URL's origin (`parseCalendarHomes`), so this covers them too. A base
+ * URL that doesn't parse is left to fail at connect time, as before.
+ */
+function checkTransport(
+	variable: string,
+	baseUrl: string,
+	env: NodeJS.ProcessEnv
+): void {
+	if (!URL.canParse(baseUrl) || env[ALLOW_INSECURE_HTTP] === "true") {
+		return;
+	}
+	const { hostname, protocol } = new URL(baseUrl);
+	const host = hostname.replace(IPV6_BRACKETS, "$<address>");
+	if (protocol === "http:" && !isLoopbackHost(host)) {
+		throw new Error(
+			`${variable} is "${baseUrl}", which would send your CalDAV password and calendar data unencrypted. Use an https:// URL, or set ${ALLOW_INSECURE_HTTP}=true to allow plain http:// on purpose.`
+		);
+	}
+}
+
 /**
  * The one unnamed account from `CALDAV_BASE_URL`, `CALDAV_USERNAME` and
  * `CALDAV_PASSWORD`, or none when all three are empty, so the server can
@@ -106,6 +135,7 @@ function singleAccountConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 		password,
 		username,
 	};
+	checkTransport("CALDAV_BASE_URL", account.baseUrl, env);
 	const calendarHomes = parseCalendarHomes(
 		"CALDAV_CALENDAR_HOMES",
 		env.CALDAV_CALENDAR_HOMES,
@@ -181,7 +211,9 @@ export function parseAccountsConfig(env: NodeJS.ProcessEnv): AccountConfig[] {
 		);
 	}
 	for (const [i, account] of accounts.entries()) {
-		const variable = `CALDAV_${names[i]?.toUpperCase()}_CALENDAR_HOMES`;
+		const prefix = `CALDAV_${names[i]?.toUpperCase()}`;
+		checkTransport(`${prefix}_BASE_URL`, account.baseUrl, env);
+		const variable = `${prefix}_CALENDAR_HOMES`;
 		const calendarHomes = parseCalendarHomes(
 			variable,
 			env[variable],
