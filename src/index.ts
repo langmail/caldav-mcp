@@ -36,6 +36,12 @@ async function connect({
 	username,
 	password,
 }: AccountConfig) {
+	if (
+		process.env.CALDAV_INSECURE === "1" ||
+		process.env.CALDAV_INSECURE?.toLowerCase() === "true"
+	) {
+		process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+	}
 	const options = {
 		auth: { password, type: "basic" as const, username },
 		baseUrl,
