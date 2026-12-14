@@ -5,6 +5,7 @@ import { calendarUrlSchema } from "./calendar-url-schema.js";
 import { todosByUid } from "./find-by-uid.js";
 import { isoDateTime } from "./iso-datetime.js";
 import { updatedAlarms } from "./reminder.js";
+import { seriesTodo } from "./series-todo.js";
 import type { TodoStatus } from "./todo-status.js";
 import { todoStatusSchema } from "./todo-status.js";
 
@@ -78,7 +79,7 @@ export function registerUpdateTodo(accounts: Accounts, server: McpServer) {
 				args.calendarUrl
 			);
 
-			const [existing] = await todosByUid(client, calendarUrl, uid);
+			const existing = seriesTodo(await todosByUid(client, calendarUrl, uid));
 			if (!existing) {
 				throw new Error(`Todo not found: ${uid}`);
 			}

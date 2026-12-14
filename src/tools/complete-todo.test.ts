@@ -3,6 +3,13 @@ import type { CalDAVClient, Todo } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
 import { singleAccount } from "../accounts.js";
 import { registerCompleteTodo } from "./complete-todo.js";
+import {
+	override,
+	resource,
+	seriesMaster,
+	text,
+	writtenTodos,
+} from "./todo-resource.test-support.js";
 
 type ToolHandler = (params: {
 	uid: string;
@@ -230,5 +237,57 @@ describe("registerCompleteTodo", () => {
 		await handler({ calendarUrl: "/f/tasks/", uid: "todo-123" });
 
 		expect(mockClient.getTodos).not.toHaveBeenCalled();
+	});
+});
+
+describe("complete_todo on a recurring task", () => {
+	it.each([
+		["the override first", resource(override, seriesMaster)],
+		["the master first", resource(seriesMaster, override)],
+	])("completes the series with %s", async (_order, stored) => {
+		const vtodos = await writtenTodos(registerCompleteTodo, stored, {});
+
+		expect(Object.keys(vtodos).sort()).toEqual([
+			"2026-12-10T09:00:00Z",
+			"master",
+		]);
+		expect(text(vtodos.master, "status")).toBe("COMPLETED");
+		expect(vtodos.master?.hasProperty("completed")).toBe(true);
+		expect(text(vtodos.master, "rrule")).toBe("FREQ=WEEKLY");
+		const occurrence = vtodos["2026-12-10T09:00:00Z"];
+		expect(text(occurrence, "status")).toBe("NEEDS-ACTION");
+		expect(occurrence?.hasProperty("completed")).toBe(false);
+		expect(text(occurrence, "summary")).toBe("Water plants (this week)");
+		expect(occurrence?.hasProperty("rrule")).toBe(false);
+	});
+
+	it("keeps a series end written in the old extended form", async () => {
+		const master = seriesMaster.map((line) =>
+			line.startsWith("RRULE:")
+				? "RRULE:FREQ=WEEKLY;UNTIL=2026-12-31T00:00:00Z"
+				: line
+		);
+		const vtodos = await writtenTodos(
+			registerCompleteTodo,
+			resource(override, master),
+			{}
+		);
+
+		expect(text(vtodos.master, "status")).toBe("COMPLETED");
+		expect(text(vtodos.master, "rrule")).toBe(
+			"FREQ=WEEKLY;UNTIL=20261231T000000Z"
+		);
+	});
+
+	it("completes a resource that holds only an override", async () => {
+		const vtodos = await writtenTodos(
+			registerCompleteTodo,
+			resource(override),
+			{}
+		);
+
+		const occurrence = vtodos["2026-12-10T09:00:00Z"];
+		expect(text(occurrence, "status")).toBe("COMPLETED");
+		expect(occurrence?.hasProperty("completed")).toBe(true);
 	});
 });

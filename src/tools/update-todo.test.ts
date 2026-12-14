@@ -2,6 +2,13 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { CalDAVClient, Todo } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
 import { singleAccount } from "../accounts.js";
+import {
+	override,
+	resource,
+	seriesMaster,
+	text,
+	writtenTodos,
+} from "./todo-resource.test-support.js";
 import { registerUpdateTodo } from "./update-todo.js";
 
 type ToolHandler = (params: {
@@ -363,6 +370,37 @@ describe("registerUpdateTodo", () => {
 				summary: "Renamed",
 				uid: "abc@example",
 			})
+		);
+	});
+});
+
+describe("update_todo on a recurring task", () => {
+	it.each([
+		["the override first", resource(override, seriesMaster)],
+		["the master first", resource(seriesMaster, override)],
+	])("renames the series with %s", async (_order, stored) => {
+		const vtodos = await writtenTodos(registerUpdateTodo, stored, {
+			summary: "Water the plants",
+		});
+
+		expect(Object.keys(vtodos).sort()).toEqual([
+			"2026-12-10T09:00:00Z",
+			"master",
+		]);
+		expect(text(vtodos.master, "summary")).toBe("Water the plants");
+		expect(text(vtodos.master, "rrule")).toBe("FREQ=WEEKLY");
+		const occurrence = vtodos["2026-12-10T09:00:00Z"];
+		expect(text(occurrence, "summary")).toBe("Water plants (this week)");
+		expect(occurrence?.hasProperty("rrule")).toBe(false);
+	});
+
+	it("updates a resource that holds only an override", async () => {
+		const vtodos = await writtenTodos(registerUpdateTodo, resource(override), {
+			summary: "Water the plants",
+		});
+
+		expect(text(vtodos["2026-12-10T09:00:00Z"], "summary")).toBe(
+			"Water the plants"
 		);
 	});
 });
