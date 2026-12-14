@@ -9,6 +9,8 @@ import type { Accounts } from "./accounts.js";
 // histories of these module-level mocks are not visible to the tests.
 
 vi.mock("ts-caldav");
+// The host runtime's TLS library must not add a stderr line to these tests.
+vi.mock("./tls-check.js", () => ({ postQuantumWarning: () => undefined }));
 vi.mock("@modelcontextprotocol/server/stdio");
 vi.mock("./server.js");
 

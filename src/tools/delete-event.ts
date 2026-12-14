@@ -3,9 +3,9 @@ import { z } from "zod";
 import type { AccessLevel } from "../access.js";
 import { noSendNote, refuseAttendees } from "../access.js";
 import type { Accounts } from "../accounts.js";
-import { hrefFor } from "./caldav-href.js";
 import { hasAttendees } from "./calendar-address.js";
 import { calendarUrlSchema } from "./calendar-url-schema.js";
+import { eventRefByUid } from "./find-by-uid.js";
 
 interface DeleteEventInput {
 	calendarUrl: string;
@@ -55,19 +55,24 @@ export function registerDeleteEvent(
 			const { calendarUrl, client } = await accounts.forCalendar(
 				args.calendarUrl
 			);
-			const href = hrefFor(calendarUrl, uid);
+			const { href, etag, items } = await eventRefByUid(
+				client,
+				calendarUrl,
+				uid
+			);
 			if (access === "no-send") {
 				// Deleting an event with attendees may email them a cancellation,
-				// or the organizer a decline.
-				const events = await client.getEventsByHref(calendarUrl, [href]);
+				// or the organizer a decline. A lookup already read the events; a
+				// multiget would skip an href that doesn't end in `.ics`.
+				const events =
+					items ?? (await client.getEventsByHref(calendarUrl, [href]));
 				refuseAttendees(
 					access,
 					events.some(hasAttendees),
 					"the event has attendees"
 				);
 			}
-			const etag = await client.getETag(href);
-			await client.deleteEvent(calendarUrl, uid, etag);
+			await client.deleteEvent(calendarUrl, { href, uid }, etag);
 
 			return {
 				content: [{ text: "Event deleted", type: "text" as const }],

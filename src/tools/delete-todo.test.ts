@@ -46,7 +46,7 @@ describe("registerDeleteTodo", () => {
 		expect(mockClient.getETag).toHaveBeenCalledWith("/f/tasks/todo-123.ics");
 		expect(mockClient.deleteTodo).toHaveBeenCalledWith(
 			"/f/tasks",
-			"todo-123",
+			{ href: "/f/tasks/todo-123.ics", uid: "todo-123" },
 			'"etag-1"'
 		);
 		expect(result.content[0].text).toBe("Todo deleted");
@@ -58,6 +58,7 @@ describe("registerDeleteTodo", () => {
 			getETag: vi
 				.fn()
 				.mockRejectedValue(new CalDAVError("Failed to retrieve ETag.", 404)),
+			getTodos: vi.fn().mockResolvedValue([]),
 		};
 		const { server, getHandler } = makeServer();
 		registerDeleteTodo(
@@ -96,5 +97,41 @@ describe("registerDeleteTodo", () => {
 			handler({ calendarUrl: "/f/tasks", uid: "missing" })
 		).rejects.toThrow("Server exploded.");
 		expect(mockClient.deleteTodo).not.toHaveBeenCalled();
+	});
+
+	it("deletes a task stored under a filename other than its uid", async () => {
+		const mockClient = {
+			deleteTodo: vi.fn().mockResolvedValue(undefined),
+			getETag: vi
+				.fn()
+				.mockRejectedValue(new CalDAVError("Failed to retrieve ETag.", 404)),
+			getTodos: vi.fn().mockResolvedValue([
+				{ etag: '"other"', href: "/f/tasks/other.ics", uid: "other" },
+				{ etag: '"etag-abc"', href: "/f/tasks/abc.ics", uid: "abc@example" },
+			]),
+		};
+		const { server, getHandler } = makeServer();
+		registerDeleteTodo(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		const result = await handler({
+			calendarUrl: "/f/tasks",
+			uid: "abc@example",
+		});
+
+		expect(mockClient.getETag).toHaveBeenCalledWith("/f/tasks/abc@example.ics");
+		expect(mockClient.deleteTodo).toHaveBeenCalledTimes(1);
+		expect(mockClient.deleteTodo).toHaveBeenCalledWith(
+			"/f/tasks",
+			{ href: "/f/tasks/abc.ics", uid: "abc@example" },
+			'"etag-abc"'
+		);
+		expect(result.content[0].text).toBe("Todo deleted");
 	});
 });
