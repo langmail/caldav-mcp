@@ -283,7 +283,7 @@ A CalDAV server on your own network often has a self-signed certificate, and cal
   NODE_EXTRA_CA_CERTS=/path/to/caldav-server.pem
   ```
 
-- **Skip the checks (insecure).** `CALDAV_INSECURE_TLS=true` turns certificate checks off for the CalDAV connection of every configured account. Anyone on the network path can then pose as your server and read or change your calendars and your password, so use it only on a network you trust, and only when you can't use `NODE_EXTRA_CA_CERTS`. Any other value leaves the checks on. While it is on, the server prints a warning to stderr at startup. Other HTTPS connections of the process keep checking certificates; unlike `NODE_TLS_REJECT_UNAUTHORIZED=0`, it doesn't turn checks off for the whole Node process.
+- **Skip the checks (insecure).** `CALDAV_INSECURE_TLS=true` turns certificate checks off for the CalDAV connection of every configured account. Anyone on the network path can then pose as your server and read or change your calendars and your password, so use it only on a network you trust, and only when you can't use `NODE_EXTRA_CA_CERTS`. Any other value leaves the checks on. While it is on, the server prints a warning to stderr at startup. Other HTTPS connections of the process keep checking certificates; unlike `NODE_TLS_REJECT_UNAUTHORIZED=0`, it doesn't turn checks off for the whole Node process. It works on Node.js only: under Bun the checks stay on.
 
 ### Provider presets
 
