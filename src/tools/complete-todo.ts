@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Accounts } from "../accounts.js";
-import { hrefFor } from "./caldav-href.js";
 import { calendarUrlSchema } from "./calendar-url-schema.js";
+import { todosByUid } from "./find-by-uid.js";
 import { writableAlarms } from "./reminder.js";
 
 interface CompleteTodoInput {
@@ -42,8 +42,7 @@ export function registerCompleteTodo(accounts: Accounts, server: McpServer) {
 			const { calendarUrl, client } = await accounts.forCalendar(
 				args.calendarUrl
 			);
-			const href = hrefFor(calendarUrl, uid);
-			const [existing] = await client.getTodosByHref(calendarUrl, [href]);
+			const [existing] = await todosByUid(client, calendarUrl, uid);
 			if (!existing) {
 				throw new Error(`Todo not found: ${uid}`);
 			}
