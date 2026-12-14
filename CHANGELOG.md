@@ -1,3 +1,10 @@
+## [3.0.1](https://github.com/langmail/caldav-mcp/compare/v3.0.0...v3.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* **list_events:** expand old recurring series near the window ([#307](https://github.com/langmail/caldav-mcp/issues/307)) ([2e930cd](https://github.com/langmail/caldav-mcp/commit/2e930cd9ede9e38baa6f0d440cde57bc7c46fba2)), closes [#233](https://github.com/langmail/caldav-mcp/issues/233)
+* **todos:** complete and update the series of a recurring task ([#316](https://github.com/langmail/caldav-mcp/issues/316)) ([9b1b431](https://github.com/langmail/caldav-mcp/commit/9b1b431355ea4de8780af3c2a7d0d3252ab0ed81)), closes [#315](https://github.com/langmail/caldav-mcp/issues/315) [#313](https://github.com/langmail/caldav-mcp/issues/313)
+
 # [3.0.0](https://github.com/langmail/caldav-mcp/compare/v2.7.1...v3.0.0) (2026-12-14)
 
 ### Bug Fixes
