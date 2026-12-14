@@ -62,18 +62,21 @@ function expectIcsProp(ics: string, name: string, expectedValue: string) {
 	}
 }
 
+function basicAuth(): string {
+	return `Basic ${Buffer.from(
+		`${requireEnv("CALDAV_USERNAME")}:${requireEnv("CALDAV_PASSWORD")}`
+	).toString("base64")}`;
+}
+
 async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 	// Whole-day dates are checked against the stored ICS: list_events does not
 	// show VALUE=DATE or the RRULE, and both are where the off-by-ones hide.
-	const auth = `Basic ${Buffer.from(
-		`${requireEnv("CALDAV_USERNAME")}:${requireEnv("CALDAV_PASSWORD")}`
-	).toString("base64")}`;
 	async function fetchIcs(eventUid: string): Promise<string> {
 		const url = new URL(
 			hrefFor(calendarUrl, eventUid),
 			requireEnv("CALDAV_BASE_URL")
 		);
-		const res = await fetch(url, { headers: { Authorization: auth } });
+		const res = await fetch(url, { headers: { Authorization: basicAuth() } });
 		if (!res.ok) {
 			throw new Error(`GET ${url} failed: ${res.status}`);
 		}
@@ -255,6 +258,77 @@ async function smokeWholeDayEvents(client: Client, calendarUrl: string) {
 			name: "delete_event",
 		});
 		log("deleted whole-day event");
+	}
+}
+
+// Many clients store an object under a filename other than its UID (RFC 4791
+// §4.1 allows it), so the tools must find it by uid (issue #300). The event
+// is PUT directly, since create_event always names the file after the uid.
+async function smokeForeignFilename(client: Client, calendarUrl: string) {
+	const id = randomUUID();
+	const uid = `caldav-mcp-smoke-${id}@example.com`;
+	const url = new URL(
+		hrefFor(calendarUrl, `caldav-mcp-smoke-${id}`),
+		requireEnv("CALDAV_BASE_URL")
+	);
+	const start = new Date(Date.now() + 3 * 60 * 60 * 1000);
+	const stamp = (date: Date) =>
+		`${date.toISOString().slice(0, 19).replaceAll(/[-:]/gu, "")}Z`;
+	const summary = `caldav-mcp smoke foreign filename ${start.toISOString()}`;
+	const ics = [
+		"BEGIN:VCALENDAR",
+		"VERSION:2.0",
+		"PRODID:-//caldav-mcp//smoke//EN",
+		"BEGIN:VEVENT",
+		`UID:${uid}`,
+		`DTSTAMP:${stamp(new Date())}`,
+		`DTSTART:${stamp(start)}`,
+		`DTEND:${stamp(new Date(start.getTime() + 30 * 60 * 1000))}`,
+		`SUMMARY:${summary}`,
+		"END:VEVENT",
+		"END:VCALENDAR",
+		"",
+	].join("\r\n");
+	const request = (method: string, body?: string) =>
+		fetch(url, {
+			method,
+			...(body !== undefined && { body }),
+			headers: {
+				Authorization: basicAuth(),
+				"Content-Type": "text/calendar; charset=utf-8",
+			},
+		});
+	const put = await request("PUT", ics);
+	if (!put.ok) {
+		throw new Error(`PUT ${url} failed: ${put.status}`);
+	}
+	try {
+		unwrapText(
+			await client.callTool({
+				arguments: { calendarUrl, summary: `${summary} (updated)`, uid },
+				name: "update_event",
+			})
+		);
+		const stored = await request("GET");
+		// Unfolded: the writer folds lines longer than 75 octets.
+		const storedIcs = (await stored.text()).replaceAll(/\r?\n[ \t]/gu, "");
+		if (!(stored.ok && storedIcs.includes(`${summary} (updated)`))) {
+			throw new Error(`update_event did not rename the event at ${url}`);
+		}
+		log("updated event stored under a foreign filename");
+		unwrapText(
+			await client.callTool({
+				arguments: { calendarUrl, uid },
+				name: "delete_event",
+			})
+		);
+		const gone = await request("GET");
+		if (gone.status !== 404) {
+			throw new Error(`delete_event left ${url} (GET ${gone.status})`);
+		}
+		log("deleted event stored under a foreign filename");
+	} finally {
+		await request("DELETE");
 	}
 }
 
@@ -762,6 +836,7 @@ async function runSmoke(client: Client) {
 	}
 
 	await smokeWholeDayEvents(client, calendarUrl);
+	await smokeForeignFilename(client, calendarUrl);
 	await smokeTodos(client, calendars);
 
 	await client.close();
