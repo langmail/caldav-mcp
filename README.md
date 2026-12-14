@@ -397,7 +397,7 @@ Parameters:
   - `until`: string (optional) — Last occurrence at or before this datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
 - `reminderBefore`: string | null (optional) — Display reminder before the event start, as ISO 8601 duration in weeks, days, hours, minutes or seconds (e.g. P3D, PT30M). Replaces the event's existing display reminders; email and audio reminders are kept. Pass null to remove the display reminders.
 - `start`: string (optional) — Start datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD).
-- `attendees`: array of string (optional) — The complete new attendee list (no mailto:): it replaces the stored one, so get the current attendees from list_events and include everyone who should stay. An empty list removes all attendees. Omit to leave them as stored. Requires an organizer.
+- `attendees`: array of string (optional) — The complete new attendee list (no mailto:): it replaces the stored one, so get the current attendees from list_events and include everyone who should stay. On a recurring event it replaces the attendees of every occurrence, including occurrences that list_events shows with their own attendees. An empty list removes all attendees. Omit to leave them as stored. Requires an organizer.
 - `summary`: string (optional)
 - `transparent`: boolean | null (optional) — Mark the event as free (true) or busy (false). Pass null to clear the free/busy status.
 - `uid`: string — Unique identifier of the event to update (obtained from list_events)
@@ -405,7 +405,7 @@ Parameters:
 
 Returns:
 
-- The unique ID of the updated event
+- The unique ID of the updated event. When `attendees` removed or added anyone on occurrences of a series that had their own attendees, a further text item names each such occurrence by its start, with who was removed and added there.
 
 ### delete_event
 

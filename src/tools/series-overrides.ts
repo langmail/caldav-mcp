@@ -1,6 +1,8 @@
 import ICAL from "ical.js";
 import type { Alarm, Event } from "ts-caldav";
+import { readScheduling } from "./calendar-address.js";
 import { normalizeUntil } from "./recurrence.js";
+import { wholeDaySpan } from "./whole-day-date.js";
 
 // A change to a recurring series by its UID reaches the master component
 // through ts-caldav's `updateEvent`, which amends only the one VEVENT whose
@@ -8,6 +10,8 @@ import { normalizeUntil } from "./recurrence.js";
 // RECURRENCE-ID) that showed the master's old value would keep showing it, so
 // this module copies each changed field onto those overrides in the resource's
 // ICS before the master is written, keeping the update one PUT (issue #229).
+// The attendee list is the exception: it replaces the list of every override,
+// also one with its own, so "remove everyone" removes everyone (issue #314).
 
 /** The fields an `update_event` call changes on the master. */
 export interface SeriesChange {
@@ -19,7 +23,24 @@ export interface SeriesChange {
 	customFields?: Record<string, string | string[] | undefined>;
 	description?: string | undefined;
 	location?: string | undefined;
+	/**
+	 * The series' ORGANIZER after the call, given to an override that ends up
+	 * with attendees but has no organizer of its own.
+	 */
+	seriesOrganizer?: string | string[] | undefined;
 	summary?: string | undefined;
+}
+
+/** What `inheritToOverrides` did to the stored resource. */
+export interface SeriesUpdate {
+	/**
+	 * One line per override that had its own attendee list and lost or gained
+	 * someone, in order of start: `<start as list_events shows it>: removed …;
+	 * added …`.
+	 */
+	attendeeChanges: string[];
+	/** The resource to write, or undefined when no override changed. */
+	ics: string | undefined;
 }
 
 type TextField = "description" | "location" | "summary";
@@ -110,11 +131,94 @@ function customField(event: Event, name: string) {
 	return event.customFields?.[name];
 }
 
+// An occurrence's start the way list_events shows it.
+function startLabel(event: Event): string {
+	return event.wholeDay
+		? wholeDaySpan(event).start
+		: new Date(event.start).toISOString();
+}
+
+function attendeeChange(
+	override: Event,
+	next: string | string[] | undefined
+): string | undefined {
+	const before = readScheduling(override.customFields).attendees;
+	const after = readScheduling(
+		next === undefined ? {} : { attendee: next }
+	).attendees;
+	const missingFrom = (list: string[]) => (email: string) =>
+		!list.some((other) => other.toLowerCase() === email.toLowerCase());
+	const removed = before.filter(missingFrom(after));
+	const added = after.filter(missingFrom(before));
+	const parts = [
+		removed.length > 0 && `removed ${removed.join(", ")}`,
+		added.length > 0 && `added ${added.join(", ")}`,
+	].filter((part) => part !== false);
+	return parts.length > 0
+		? `${startLabel(override)}: ${parts.join("; ")}`
+		: undefined;
+}
+
+// Copies each changed field but the attendees onto an override whose value
+// equals the master's before the call. True when it copied any.
+function inheritChange(
+	component: ICAL.Component,
+	override: Event,
+	master: Event,
+	change: SeriesChange
+): boolean {
+	let edited = false;
+	for (const field of TEXT_FIELDS) {
+		if (field in change && same(override[field], master[field])) {
+			setText(component, field, change[field]);
+			edited = true;
+		}
+	}
+	if (change.alarms && same(override.alarms, master.alarms)) {
+		setAlarms(component, change.alarms);
+		edited = true;
+	}
+	const { attendee: _attendee, ...inherited } = change.customFields ?? {};
+	for (const [name, value] of Object.entries(inherited)) {
+		if (same(customField(override, name), customField(master, name))) {
+			setCustomField(component, name, value);
+			edited = true;
+		}
+	}
+	return edited;
+}
+
+// Gives an override the series' new attendee list, and the series' organizer
+// when it gets attendees without one. Returns the change for the result when
+// the override had its own list and someone left or joined it.
+function replaceAttendees(
+	component: ICAL.Component,
+	override: Event,
+	master: Event,
+	change: SeriesChange
+): string | undefined {
+	const next = change.customFields?.attendee;
+	setCustomField(component, "attendee", next);
+	if (
+		!isEmpty(next) &&
+		change.seriesOrganizer &&
+		!component.hasProperty("organizer")
+	) {
+		setCustomField(component, "organizer", change.seriesOrganizer);
+	}
+	const ownList = !same(
+		customField(override, "attendee"),
+		customField(master, "attendee")
+	);
+	return ownList ? attendeeChange(override, next) : undefined;
+}
+
 /**
  * The stored resource with `change` copied onto every override whose value of
  * a changed field equals the master's value before the call; an override with
- * its own value keeps it. DTSTART, DTEND and RECURRENCE-ID of an override are
- * never touched. Returns undefined when there is nothing to copy onto.
+ * its own value keeps it, except its attendees: a new attendee list replaces
+ * every override's. DTSTART, DTEND and RECURRENCE-ID of an override are never
+ * touched.
  *
  * `events` are the components ts-caldav parsed from the one resource, in file
  * order (one per VEVENT), and `master` is the one without a RECURRENCE-ID.
@@ -123,9 +227,10 @@ export function inheritToOverrides(
 	events: Event[],
 	master: Event,
 	change: SeriesChange
-): string | undefined {
+): SeriesUpdate {
+	const unchanged: SeriesUpdate = { attendeeChanges: [], ics: undefined };
 	if (!master.ics || master.recurrenceId || events.length < 2) {
-		return;
+		return unchanged;
 	}
 	let vcalendar: ICAL.Component;
 	try {
@@ -135,35 +240,37 @@ export function inheritToOverrides(
 	} catch {
 		// Calendar data ts-caldav could read but ical.js cannot: the master
 		// update alone, as before.
-		return;
+		return unchanged;
 	}
 	const vevents = vcalendar.getAllSubcomponents("vevent");
 	if (vevents.length !== events.length) {
-		return;
+		return unchanged;
 	}
 
+	const replacesAttendees =
+		change.customFields !== undefined && "attendee" in change.customFields;
+	const changes: { at: number; line: string }[] = [];
 	let edited = false;
 	vevents.forEach((component, i) => {
 		const override = events[i];
 		if (!override?.recurrenceId || override.uid !== master.uid) {
 			return;
 		}
-		for (const field of TEXT_FIELDS) {
-			if (field in change && same(override[field], master[field])) {
-				setText(component, field, change[field]);
-				edited = true;
-			}
-		}
-		if (change.alarms && same(override.alarms, master.alarms)) {
-			setAlarms(component, change.alarms);
+		if (inheritChange(component, override, master, change)) {
 			edited = true;
 		}
-		for (const [name, value] of Object.entries(change.customFields ?? {})) {
-			if (same(customField(override, name), customField(master, name))) {
-				setCustomField(component, name, value);
-				edited = true;
+		if (replacesAttendees) {
+			const line = replaceAttendees(component, override, master, change);
+			if (line) {
+				changes.push({ at: new Date(override.start).getTime(), line });
 			}
+			edited = true;
 		}
 	});
-	return edited ? vcalendar.toString() : undefined;
+	return {
+		attendeeChanges: changes
+			.sort((a, b) => a.at - b.at)
+			.map(({ line }) => line),
+		ics: edited ? vcalendar.toString() : undefined,
+	};
 }
