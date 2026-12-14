@@ -1,3 +1,9 @@
+# [3.1.0](https://github.com/langmail/caldav-mcp/compare/v3.0.2...v3.1.0) (2026-12-14)
+
+### Features
+
+* **config:** add CALDAV_INSECURE_TLS to skip CalDAV certificate checks ([#319](https://github.com/langmail/caldav-mcp/issues/319)) ([3747348](https://github.com/langmail/caldav-mcp/commit/37473489a5cb09ecedf385a36d003bbc0423ae7e)), closes [#5](https://github.com/langmail/caldav-mcp/issues/5) [#5](https://github.com/langmail/caldav-mcp/issues/5) [#5](https://github.com/langmail/caldav-mcp/issues/5)
+
 ## [3.0.2](https://github.com/langmail/caldav-mcp/compare/v3.0.1...v3.0.2) (2026-12-14)
 
 ### Bug Fixes
