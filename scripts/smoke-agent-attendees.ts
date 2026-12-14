@@ -16,9 +16,10 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { ask } from "./agent-eval.js";
 
 const server = process.env.SMOKE_SERVER ?? "dist/index.js";
-// Saying someone is still on the event, such as "bob is still invited".
+// Saying someone is still on the event, such as "bob is still invited", but
+// not "nobody is still invited".
 const STILL_INVITED =
-	/\b(?:still|remains?|kept|keeps)\b[^.\n]{0,40}\b(?:invited|attend\w*)/iu;
+	/\b(?:alice|bob)\b[^.\n]{0,40}\b(?:still|remains?|kept|keeps)\b[^.\n]{0,40}\b(?:invited|attend\w*)/iu;
 
 interface ListedEvent {
 	attendees?: string[];
@@ -137,7 +138,7 @@ async function put(calendarUrl: string, uid: string, ics: string) {
 async function main() {
 	const failures: string[] = [];
 	const uid = `caldav-mcp-smoke-${randomUUID()}`;
-	const summary = `Weekly sync (caldav-mcp smoke ${uid.slice(-8)})`;
+	const summary = `caldav-mcp smoke ${uid.slice(-8)} weekly sync`;
 	const first = dayAt(1, 9);
 	const window = {
 		end: new Date(first.getTime() + 4 * WEEK).toISOString(),
@@ -153,15 +154,16 @@ async function main() {
 			stderr: "inherit",
 		})
 	);
-	const [calendar] = JSON.parse(
-		textOf(await client.callTool({ arguments: {}, name: "list_calendars" }))
-	) as Array<{ url: string }>;
-	if (!calendar) {
-		throw new Error("the account has no calendar");
-	}
-
 	let calls: string[] = [];
+	let calendarUrl: string | undefined;
 	try {
+		const [calendar] = JSON.parse(
+			textOf(await client.callTool({ arguments: {}, name: "list_calendars" }))
+		) as Array<{ url: string }>;
+		if (!calendar) {
+			throw new Error("the account has no calendar");
+		}
+		calendarUrl = calendar.url;
 		await put(calendar.url, uid, seriesIcs(uid, summary, first));
 		const turn = ask(
 			"Remove all attendees from the weekly sync.",
@@ -204,11 +206,16 @@ async function main() {
 			failures.push(`the reply says someone is still invited: ${reply}`);
 		}
 	} finally {
-		await client.callTool({
-			arguments: { calendarUrl: calendar.url, uid },
-			name: "delete_event",
-		});
-		await client.close();
+		try {
+			if (calendarUrl) {
+				await client.callTool({
+					arguments: { calendarUrl, uid },
+					name: "delete_event",
+				});
+			}
+		} finally {
+			await client.close();
+		}
 	}
 
 	for (const f of failures) {
