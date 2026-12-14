@@ -4,7 +4,6 @@ import { z } from "zod";
 import type { AccessLevel } from "../access.js";
 import { noSendNote, refuseAttendees } from "../access.js";
 import type { Accounts } from "../accounts.js";
-import { hrefFor } from "./caldav-href.js";
 import {
 	assertOrganizerForAttendees,
 	emailAddressOrEmptySchema,
@@ -20,6 +19,7 @@ import {
 	updatedAlarms,
 	updatedCustomFields,
 } from "./event-extras.js";
+import { eventsByUid } from "./find-by-uid.js";
 import type { RecurrenceRuleInput } from "./recurrence-rule.js";
 import { recurrenceRuleSchema, toRecurrenceRule } from "./recurrence-rule.js";
 import { writableAlarms } from "./reminder.js";
@@ -210,13 +210,11 @@ export function registerUpdateEvent(
 				args.calendarUrl
 			);
 
-			const href = hrefFor(calendarUrl, uid);
-
 			// A recurring series' resource also holds its overrides (VEVENTs with
 			// a RECURRENCE-ID), in any order. `uid` names the series, so the master
 			// is the one to update; a resource with only an override (an
 			// invitation to one occurrence) updates that one, as before.
-			const events = await client.getEventsByHref(calendarUrl, [href]);
+			const events = await eventsByUid(client, calendarUrl, uid);
 			const existing = events.find((event) => !event.recurrenceId) ?? events[0];
 			if (!existing) {
 				throw new Error(`Event not found: ${uid}`);

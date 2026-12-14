@@ -47,6 +47,13 @@
 					"isSecret": false
 				},
 				{
+					"name": "CALDAV_ALLOW_INSECURE_HTTP",
+					"description": "Optional: set to true to allow a plain http:// base URL on a host other than localhost, 127.0.0.0/8 or ::1, which sends the password and calendar data unencrypted; without it the server refuses to start",
+					"isRequired": false,
+					"format": "string",
+					"isSecret": false
+				},
+				{
 					"name": "CALDAV_ACCOUNTS",
 					"description": "Optional comma-separated account names (e.g. personal,family) to serve several CalDAV accounts; each needs CALDAV_<NAME>_BASE_URL, _USERNAME and _PASSWORD, and the three variables above are then ignored",
 					"isRequired": false,

@@ -2,6 +2,13 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { CalDAVClient, Todo } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
 import { singleAccount } from "../accounts.js";
+import {
+	override,
+	resource,
+	seriesMaster,
+	text,
+	writtenTodos,
+} from "./todo-resource.test-support.js";
 import { registerUpdateTodo } from "./update-todo.js";
 
 type ToolHandler = (params: {
@@ -85,6 +92,7 @@ describe("registerUpdateTodo", () => {
 
 	it("throws when the todo is not found", async () => {
 		const mockClient = {
+			getTodos: vi.fn().mockResolvedValue([]),
 			getTodosByHref: vi.fn().mockResolvedValue([]),
 			updateTodo: vi.fn(),
 		};
@@ -324,5 +332,75 @@ describe("registerUpdateTodo", () => {
 			expect(String(passed.alarms[0].trigger)).toBe("2026-11-27T08:00:00Z");
 			expect(passed.alarms[0].description).toBe("Renamed");
 		});
+	});
+
+	it("updates a task stored under a filename other than its uid", async () => {
+		const stored = {
+			...existingTodo,
+			href: "/f/tasks/abc.ics",
+			uid: "abc@example",
+		};
+		const mockClient = {
+			getTodos: vi
+				.fn()
+				.mockResolvedValue([{ ...existingTodo, uid: "other" }, stored]),
+			getTodosByHref: vi.fn().mockResolvedValue([]),
+			updateTodo: vi.fn().mockResolvedValue({ uid: "abc@example" }),
+		};
+		const { server, getHandler } = makeServer();
+		registerUpdateTodo(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await handler({
+			calendarUrl: "/f/tasks/",
+			summary: "Renamed",
+			uid: "abc@example",
+		});
+
+		expect(mockClient.updateTodo).toHaveBeenCalledWith(
+			"/f/tasks/",
+			expect.objectContaining({
+				href: "/f/tasks/abc.ics",
+				summary: "Renamed",
+				uid: "abc@example",
+			})
+		);
+	});
+});
+
+describe("update_todo on a recurring task", () => {
+	it.each([
+		["the override first", resource(override, seriesMaster)],
+		["the master first", resource(seriesMaster, override)],
+	])("renames the series with %s", async (_order, stored) => {
+		const vtodos = await writtenTodos(registerUpdateTodo, stored, {
+			summary: "Water the plants",
+		});
+
+		expect(Object.keys(vtodos).sort()).toEqual([
+			"2026-12-10T09:00:00Z",
+			"master",
+		]);
+		expect(text(vtodos.master, "summary")).toBe("Water the plants");
+		expect(text(vtodos.master, "rrule")).toBe("FREQ=WEEKLY");
+		const occurrence = vtodos["2026-12-10T09:00:00Z"];
+		expect(text(occurrence, "summary")).toBe("Water plants (this week)");
+		expect(occurrence?.hasProperty("rrule")).toBe(false);
+	});
+
+	it("updates a resource that holds only an override", async () => {
+		const vtodos = await writtenTodos(registerUpdateTodo, resource(override), {
+			summary: "Water the plants",
+		});
+
+		expect(text(vtodos["2026-12-10T09:00:00Z"], "summary")).toBe(
+			"Water the plants"
+		);
 	});
 });

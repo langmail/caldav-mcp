@@ -1,3 +1,4 @@
+import ICAL from "ical.js";
 import type { Event } from "ts-caldav";
 import { CalDAVClient } from "ts-caldav";
 import { describe, expect, it, vi } from "vitest";
@@ -363,12 +364,13 @@ describe("expandEvents", () => {
 	});
 
 	it("lists a series it cannot reach in time as the server sent it", async () => {
+		// COUNT counts from DTSTART, so this rule walks from there.
 		const events = await eventsFrom(
 			resource([
 				"UID:hourly",
 				"DTSTART:19900101T000000Z",
 				"DTEND:19900101T001500Z",
-				"RRULE:FREQ=HOURLY",
+				"RRULE:FREQ=HOURLY;COUNT=1000000",
 			])
 		);
 		const occurrences = expandEvents(
@@ -521,6 +523,421 @@ describe("expandEvents", () => {
 			"2026-08-17T15:00:00.000Z/2026-08-17T16:00:00.000Z",
 			"2026-08-18T08:00:00.000Z/2026-08-18T09:00:00.000Z",
 			"2026-08-18T15:00:00.000Z/2026-08-18T16:00:00.000Z",
+		]);
+	});
+
+	it("leaves out an occurrence cancelled by an override", async () => {
+		expect(
+			await expand(
+				"2026-11-30T00:00:00Z",
+				"2026-12-22T00:00:00Z",
+				resource(
+					[
+						"UID:standup",
+						"DTSTART;TZID=Europe/Berlin:20261130T093000",
+						"DTEND;TZID=Europe/Berlin:20261130T094500",
+						"RRULE:FREQ=WEEKLY;BYDAY=MO",
+					],
+					[
+						"UID:standup",
+						"RECURRENCE-ID;TZID=Europe/Berlin:20261207T093000",
+						"DTSTART;TZID=Europe/Berlin:20261207T093000",
+						"DTEND;TZID=Europe/Berlin:20261207T094500",
+						"STATUS:CANCELLED",
+					]
+				)
+			)
+		).toEqual([
+			"2026-11-30T08:30:00.000Z/2026-11-30T08:45:00.000Z",
+			"2026-12-14T08:30:00.000Z/2026-12-14T08:45:00.000Z",
+			"2026-12-21T08:30:00.000Z/2026-12-21T08:45:00.000Z",
+		]);
+	});
+
+	it("leaves out a cancelled event that does not recur", async () => {
+		expect(
+			await expand(
+				"2026-12-01T00:00:00Z",
+				"2026-12-02T00:00:00Z",
+				resource([
+					"UID:cancelled",
+					"DTSTART:20261201T100000Z",
+					"DTEND:20261201T110000Z",
+					"STATUS:CANCELLED",
+				]),
+				resource([
+					"UID:confirmed",
+					"DTSTART:20261201T120000Z",
+					"DTEND:20261201T130000Z",
+					"STATUS:CONFIRMED",
+				])
+			)
+		).toEqual(["2026-12-01T12:00:00.000Z/2026-12-01T13:00:00.000Z"]);
+	});
+
+	it("applies a this-and-following change to every later occurrence", async () => {
+		const events = await eventsFrom(
+			resource(
+				[
+					"UID:sync",
+					"SUMMARY:Daily sync",
+					"DTSTART;TZID=Europe/Berlin:20261130T090000",
+					"DTEND;TZID=Europe/Berlin:20261130T093000",
+					"RRULE:FREQ=DAILY",
+					"EXDATE;TZID=Europe/Berlin:20261205T090000",
+				],
+				[
+					"UID:sync",
+					"SUMMARY:Afternoon sync",
+					"RECURRENCE-ID;RANGE=THISANDFUTURE;TZID=Europe/Berlin:20261202T090000",
+					"DTSTART;TZID=Europe/Berlin:20261202T140000",
+					"DTEND;TZID=Europe/Berlin:20261202T150000",
+				],
+				[
+					"UID:sync",
+					"SUMMARY:Sync with guests",
+					"RECURRENCE-ID;TZID=Europe/Berlin:20261204T090000",
+					"DTSTART;TZID=Europe/Berlin:20261204T160000",
+					"DTEND;TZID=Europe/Berlin:20261204T170000",
+				]
+			)
+		);
+		expect(
+			expandEvents(
+				events,
+				new Date("2026-11-30T23:00:00Z"),
+				new Date("2026-12-06T23:00:00Z")
+			).map(
+				(o) =>
+					`${o.start.toISOString()}/${o.end.toISOString()} ${o.event.summary}`
+			)
+		).toEqual([
+			"2026-12-01T08:00:00.000Z/2026-12-01T08:30:00.000Z Daily sync",
+			"2026-12-02T13:00:00.000Z/2026-12-02T14:00:00.000Z Afternoon sync",
+			"2026-12-03T13:00:00.000Z/2026-12-03T14:00:00.000Z Afternoon sync",
+			"2026-12-04T15:00:00.000Z/2026-12-04T16:00:00.000Z Sync with guests",
+			"2026-12-06T13:00:00.000Z/2026-12-06T14:00:00.000Z Afternoon sync",
+		]);
+	});
+
+	it("lists a this-and-following change that moves occurrences into the window", async () => {
+		expect(
+			await expand(
+				"2026-12-10T12:00:00Z",
+				"2026-12-11T00:00:00Z",
+				resource(
+					[
+						"UID:moved",
+						"DTSTART:20261201T090000Z",
+						"DTEND:20261201T100000Z",
+						"RRULE:FREQ=WEEKLY",
+					],
+					[
+						"UID:moved",
+						"RECURRENCE-ID;RANGE=THISANDFUTURE:20261201T090000Z",
+						"DTSTART:20261203T150000Z",
+						"DTEND:20261203T160000Z",
+					]
+				)
+			)
+		).toEqual(["2026-12-10T15:00:00.000Z/2026-12-10T16:00:00.000Z"]);
+	});
+
+	it("reads a UTC RECURRENCE-ID of a this-and-following change in its zone", async () => {
+		const series = (tzid: string, recurrenceId: string) =>
+			resource(
+				[
+					`UID:utc-${tzid}`,
+					`DTSTART;TZID=${tzid}:20261020T090000`,
+					`DTEND;TZID=${tzid}:20261020T093000`,
+					"RRULE:FREQ=DAILY",
+				],
+				[
+					`UID:utc-${tzid}`,
+					`RECURRENCE-ID;RANGE=THISANDFUTURE:${recurrenceId}`,
+					`DTSTART;TZID=${tzid}:20261022T140000`,
+					`DTEND;TZID=${tzid}:20261022T143000`,
+				]
+			);
+		// Berlin has a VTIMEZONE in the resource, Tokyo is resolved by name.
+		expect(
+			await expand(
+				"2026-10-21T00:00:00Z",
+				"2026-10-27T00:00:00Z",
+				series("Europe/Berlin", "20261022T070000Z")
+			)
+		).toEqual([
+			"2026-10-21T07:00:00.000Z/2026-10-21T07:30:00.000Z",
+			"2026-10-22T12:00:00.000Z/2026-10-22T12:30:00.000Z",
+			"2026-10-23T12:00:00.000Z/2026-10-23T12:30:00.000Z",
+			"2026-10-24T12:00:00.000Z/2026-10-24T12:30:00.000Z",
+			// 14:00 in Berlin stays 14:00 after the change to winter time.
+			"2026-10-25T13:00:00.000Z/2026-10-25T13:30:00.000Z",
+			"2026-10-26T13:00:00.000Z/2026-10-26T13:30:00.000Z",
+		]);
+		expect(
+			await expand(
+				"2026-10-20T12:00:00Z",
+				"2026-10-24T00:00:00Z",
+				series("Asia/Tokyo", "20261022T000000Z")
+			)
+		).toEqual([
+			"2026-10-21T00:00:00.000Z/2026-10-21T00:30:00.000Z",
+			"2026-10-22T05:00:00.000Z/2026-10-22T05:30:00.000Z",
+			"2026-10-23T05:00:00.000Z/2026-10-23T05:30:00.000Z",
+		]);
+	});
+
+	it("hands over from one this-and-following change to the next", async () => {
+		expect(
+			await expand(
+				"2026-12-01T00:00:00Z",
+				"2026-12-06T00:00:00Z",
+				resource(
+					[
+						"UID:twice",
+						"DTSTART:20261201T120000Z",
+						"DTEND:20261201T130000Z",
+						"RRULE:FREQ=DAILY",
+					],
+					[
+						"UID:twice",
+						"RECURRENCE-ID;RANGE=THISANDFUTURE:20261202T120000Z",
+						"DTSTART:20261202T080000Z",
+						"DTEND:20261202T090000Z",
+					],
+					[
+						"UID:twice",
+						"RECURRENCE-ID;RANGE=THISANDFUTURE:20261204T120000Z",
+						"DTSTART:20261204T160000Z",
+						"DTEND:20261204T170000Z",
+					]
+				)
+			)
+		).toEqual([
+			"2026-12-01T12:00:00.000Z/2026-12-01T13:00:00.000Z",
+			"2026-12-02T08:00:00.000Z/2026-12-02T09:00:00.000Z",
+			"2026-12-03T08:00:00.000Z/2026-12-03T09:00:00.000Z",
+			"2026-12-04T16:00:00.000Z/2026-12-04T17:00:00.000Z",
+			"2026-12-05T16:00:00.000Z/2026-12-05T17:00:00.000Z",
+		]);
+	});
+});
+
+describe("expandEvents for a series that began long ago", () => {
+	/** The occurrences and the steps ical.js took to find them. */
+	async function counted(start: string, end: string, ics: string) {
+		const events = await eventsFrom(ics);
+		const next = vi.spyOn(ICAL.RecurExpansion.prototype, "next");
+		try {
+			const occurrences = expandEvents(events, new Date(start), new Date(end));
+			return {
+				starts: occurrences.map((o) => o.start.toISOString()),
+				steps: next.mock.calls.length,
+			};
+		} finally {
+			next.mockRestore();
+		}
+	}
+
+	const daily = (since: string) =>
+		resource([
+			`UID:daily-${since}`,
+			`DTSTART;TZID=Europe/Berlin:${since}T090000`,
+			`DTEND;TZID=Europe/Berlin:${since}T093000`,
+			"RRULE:FREQ=DAILY",
+		]);
+
+	it("reaches a week in 2026 of a daily series from 1990 in as many steps as one from 2025", async () => {
+		const week = ["2026-08-16T22:00:00Z", "2026-08-23T22:00:00Z"] as const;
+		const old = await counted(...week, daily("19900101"));
+		const recent = await counted(...week, daily("20250101"));
+		expect(old.starts).toEqual([
+			"2026-08-17T07:00:00.000Z",
+			"2026-08-18T07:00:00.000Z",
+			"2026-08-19T07:00:00.000Z",
+			"2026-08-20T07:00:00.000Z",
+			"2026-08-21T07:00:00.000Z",
+			"2026-08-22T07:00:00.000Z",
+			"2026-08-23T07:00:00.000Z",
+		]);
+		expect(recent.starts).toEqual(old.starts);
+		expect(old.steps).toBe(recent.steps);
+		expect(old.steps).toBeLessThan(20);
+	});
+
+	it("lists a day of an hourly series from 2010", async () => {
+		const { starts } = await counted(
+			"2026-08-17T00:00:00Z",
+			"2026-08-18T00:00:00Z",
+			resource([
+				"UID:hourly",
+				"DTSTART:20100101T000000Z",
+				"DTEND:20100101T001500Z",
+				"RRULE:FREQ=HOURLY",
+			])
+		);
+		expect(starts).toHaveLength(24);
+		expect(starts[0]).toBe("2026-08-17T00:00:00.000Z");
+		expect(starts.at(-1)).toBe("2026-08-17T23:00:00.000Z");
+	});
+
+	/**
+	 * Every start in the window, walking the rule from DTSTART without limit.
+	 * ical.js reads a TZID here by the process zone, which vitest sets to
+	 * Europe/Berlin, the only zone these cases use.
+	 */
+	function fullWalk(ics: string, start: string, end: string): string[] {
+		const vevent = new ICAL.Component(ICAL.parse(ics)).getFirstSubcomponent(
+			"vevent"
+		);
+		if (!vevent) {
+			throw new Error("no VEVENT");
+		}
+		const series = new ICAL.Event(vevent);
+		const durationMs =
+			series.endDate.toJSDate().getTime() -
+			series.startDate.toJSDate().getTime();
+		const [from, to] = [new Date(start).getTime(), new Date(end).getTime()];
+		const iterator = series.iterator();
+		const starts: string[] = [];
+		for (let next = iterator.next(); next; next = iterator.next()) {
+			const at = next.toJSDate().getTime();
+			if (at >= to) {
+				break;
+			}
+			if (at + durationMs > from) {
+				starts.push(new Date(at).toISOString());
+			}
+		}
+		return starts;
+	}
+
+	// Each window covers a daylight saving change in Berlin.
+	const rules: [string, string[], string, string][] = [
+		[
+			"daily",
+			[
+				"DTSTART;TZID=Europe/Berlin:19900101T090000",
+				"DTEND;TZID=Europe/Berlin:19900101T100000",
+				"RRULE:FREQ=DAILY",
+			],
+			"2026-03-20T00:00:00Z",
+			"2026-04-05T00:00:00Z",
+		],
+		[
+			"daily, whole days",
+			[
+				"DTSTART;VALUE=DATE:19900103",
+				"DTEND;VALUE=DATE:19900104",
+				"RRULE:FREQ=DAILY;INTERVAL=3",
+			],
+			"2026-10-20T00:00:00Z",
+			"2026-11-05T00:00:00Z",
+		],
+		[
+			"weekly with BYDAY and INTERVAL=2",
+			[
+				// A Wednesday; the Monday of its week comes before it.
+				"DTSTART;TZID=Europe/Berlin:19900103T180000",
+				"DTEND;TZID=Europe/Berlin:19900103T190000",
+				"RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE,FR",
+			],
+			"2026-03-01T00:00:00Z",
+			"2026-04-15T00:00:00Z",
+		],
+		[
+			"weekly with BYDAY the start does not fall on",
+			[
+				// A Thursday, outside BYDAY: only DTSTART itself is on a Thursday.
+				"DTSTART:19950105T120000Z",
+				"DTEND:19950105T130000Z",
+				"RRULE:FREQ=WEEKLY;BYDAY=TU",
+			],
+			"2026-03-01T00:00:00Z",
+			"2026-04-15T00:00:00Z",
+		],
+		[
+			"hourly with INTERVAL=3",
+			[
+				"DTSTART;TZID=Europe/Berlin:20100101T010000",
+				"DTEND;TZID=Europe/Berlin:20100101T011500",
+				"RRULE:FREQ=HOURLY;INTERVAL=3",
+			],
+			"2026-03-28T00:00:00Z",
+			"2026-03-31T00:00:00Z",
+		],
+		[
+			"hourly with INTERVAL=5 through the spring-forward gap",
+			[
+				"DTSTART;TZID=Europe/Berlin:20100101T023000",
+				"DTEND;TZID=Europe/Berlin:20100101T024500",
+				"RRULE:FREQ=HOURLY;INTERVAL=5",
+			],
+			"2026-03-27T00:00:00Z",
+			"2026-03-31T00:00:00Z",
+		],
+		[
+			"daily with an RDATE between DTSTART and the window",
+			[
+				"DTSTART:20000101T120000Z",
+				"DTEND:20000101T130000Z",
+				"RRULE:FREQ=DAILY;INTERVAL=4",
+				"RDATE:20150615T080000Z",
+				"RDATE:20260818T080000Z",
+			],
+			"2026-08-15T00:00:00Z",
+			"2026-08-25T00:00:00Z",
+		],
+		[
+			"minutely with BYHOUR",
+			[
+				"DTSTART:20200101T083000Z",
+				"DTEND:20200101T083100Z",
+				"RRULE:FREQ=MINUTELY;INTERVAL=45;BYHOUR=8,9",
+			],
+			"2026-10-24T00:00:00Z",
+			"2026-10-27T00:00:00Z",
+		],
+	];
+
+	it.each(rules)(
+		"finds the same occurrences as a full walk from DTSTART: %s",
+		async (name, properties, start, end) => {
+			const ics = resource([`UID:${name}`, ...properties]);
+			const { starts, steps } = await counted(start, end, ics);
+			expect(starts.length).toBeGreaterThan(0);
+			expect(starts).toEqual(fullWalk(ics, start, end));
+			// The walk started near the window, not at DTSTART.
+			expect(steps).toBeLessThan(starts.length + 200);
+		}
+	);
+
+	it("applies EXDATE, UNTIL and moved occurrences to a series from 1990", async () => {
+		const { starts } = await counted(
+			"2026-08-16T22:00:00Z",
+			"2026-08-23T22:00:00Z",
+			resource(
+				[
+					"UID:old",
+					"DTSTART;TZID=Europe/Berlin:19900101T090000",
+					"DTEND;TZID=Europe/Berlin:19900101T093000",
+					"RRULE:FREQ=DAILY;UNTIL=20260821T235959Z",
+					"EXDATE;TZID=Europe/Berlin:20260818T090000",
+				],
+				[
+					"UID:old",
+					"RECURRENCE-ID;TZID=Europe/Berlin:20260819T090000",
+					"DTSTART;TZID=Europe/Berlin:20260819T160000",
+					"DTEND;TZID=Europe/Berlin:20260819T163000",
+				]
+			)
+		);
+		expect(starts).toEqual([
+			"2026-08-17T07:00:00.000Z",
+			"2026-08-19T14:00:00.000Z",
+			"2026-08-20T07:00:00.000Z",
+			"2026-08-21T07:00:00.000Z",
 		]);
 	});
 });

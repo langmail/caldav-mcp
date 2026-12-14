@@ -13,6 +13,7 @@ import type { HttpConfig } from "./http-config.js";
 import { parseHttpConfig } from "./http-config.js";
 import { INSECURE_TLS_WARNING, parseInsecureTls } from "./insecure-tls.js";
 import { createServer } from "./server.js";
+import { postQuantumWarning } from "./tls-check.js";
 import { redactCredentials } from "./tools/caldav-href.js";
 
 function listeningUrl(server: Server): string {
@@ -82,6 +83,11 @@ async function connect(
 }
 
 async function main() {
+	const tlsWarning = postQuantumWarning();
+	if (tlsWarning) {
+		console.error(tlsWarning);
+	}
+
 	let httpConfig: HttpConfig | undefined;
 	let accountConfigs: AccountConfig[];
 	let access: AccessLevel;

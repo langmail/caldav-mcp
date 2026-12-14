@@ -1,3 +1,29 @@
+## [3.0.1](https://github.com/langmail/caldav-mcp/compare/v3.0.0...v3.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* **list_events:** expand old recurring series near the window ([#307](https://github.com/langmail/caldav-mcp/issues/307)) ([2e930cd](https://github.com/langmail/caldav-mcp/commit/2e930cd9ede9e38baa6f0d440cde57bc7c46fba2)), closes [#233](https://github.com/langmail/caldav-mcp/issues/233)
+* **todos:** complete and update the series of a recurring task ([#316](https://github.com/langmail/caldav-mcp/issues/316)) ([9b1b431](https://github.com/langmail/caldav-mcp/commit/9b1b431355ea4de8780af3c2a7d0d3252ab0ed81)), closes [#315](https://github.com/langmail/caldav-mcp/issues/315) [#313](https://github.com/langmail/caldav-mcp/issues/313)
+
+# [3.0.0](https://github.com/langmail/caldav-mcp/compare/v2.7.1...v3.0.0) (2026-12-14)
+
+### Bug Fixes
+
+* find events and tasks stored under a filename other than their uid ([#301](https://github.com/langmail/caldav-mcp/issues/301)) ([b1aa0f6](https://github.com/langmail/caldav-mcp/commit/b1aa0f6bd01e937d9b678053fbf884a088a633cb)), closes [#300](https://github.com/langmail/caldav-mcp/issues/300)
+* **list_events:** leave out cancelled occurrences and apply this-and-following changes ([#306](https://github.com/langmail/caldav-mcp/issues/306)) ([f58b3e8](https://github.com/langmail/caldav-mcp/commit/f58b3e8b2f7c92a89f868eba67c88016a684f202)), closes [#230](https://github.com/langmail/caldav-mcp/issues/230) [#305](https://github.com/langmail/caldav-mcp/issues/305)
+
+### Features
+
+* refuse plain http:// to remote CalDAV servers and warn without post-quantum TLS ([#304](https://github.com/langmail/caldav-mcp/issues/304)) ([7b54c66](https://github.com/langmail/caldav-mcp/commit/7b54c66fa0f714284a466d0f5fadd97d5c20eebb)), closes [#279](https://github.com/langmail/caldav-mcp/issues/279)
+
+### BREAKING CHANGES
+
+* Node.js 22.20 or later in the 22 line, or 24.5 or later,
+  is now required (engines `^22.20.0 || >=24.5.0`; Node 20 and 22.0-22.19 are
+  dropped). An http:// CALDAV_BASE_URL or CALDAV_<NAME>_BASE_URL on a host
+  other than localhost, 127.0.0.0/8 or ::1 is refused at startup unless
+  CALDAV_ALLOW_INSECURE_HTTP=true is set.
+
 ## [2.7.1](https://github.com/langmail/caldav-mcp/compare/v2.7.0...v2.7.1) (2026-12-10)
 
 ### Bug Fixes
