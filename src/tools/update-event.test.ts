@@ -84,14 +84,15 @@ function notFound(href: string): string {
 }
 
 // Runs update_event through ts-caldav's own reader and writer, with only the
-// HTTP calls stubbed, and returns the one resource it writes. `storedAt` is
-// the resource's href; anywhere but the uid-derived one, a multiget of that
-// href finds nothing and only a calendar-query of the calendar returns it.
-async function writtenBy(
+// HTTP calls stubbed, and returns the one resource it writes and the texts
+// of the result. `storedAt` is the resource's href; anywhere but the
+// uid-derived one, a multiget of that href finds nothing and only a
+// calendar-query of the calendar returns it.
+async function updated(
 	storedIcs: string,
 	args: Omit<Parameters<ToolHandler>[0], "calendarUrl" | "uid">,
 	storedAt = UID_HREF
-): Promise<string> {
+): Promise<{ texts: string[]; written: string }> {
 	const client = new CalDAVClient({
 		auth: { password: "secret", type: "basic", username: "user" },
 		baseUrl: "https://caldav.example.com",
@@ -114,7 +115,7 @@ async function writtenBy(
 	if (!handler) {
 		throw new Error("handler not registered");
 	}
-	await handler({
+	const result = await handler({
 		calendarUrl: "/f/test-calendar/",
 		uid: "event-123",
 		...args,
@@ -127,7 +128,15 @@ async function writtenBy(
 	if (written[0] !== `https://caldav.example.com${storedAt}`) {
 		throw new Error(`expected a write to ${storedAt}, got ${written[0]}`);
 	}
-	return written[1];
+	return { texts: result.content.map(({ text }) => text), written: written[1] };
+}
+
+async function writtenBy(
+	storedIcs: string,
+	args: Omit<Parameters<ToolHandler>[0], "calendarUrl" | "uid">,
+	storedAt = UID_HREF
+): Promise<string> {
+	return (await updated(storedIcs, args, storedAt)).written;
 }
 
 describe("registerUpdateEvent", () => {
@@ -1058,5 +1067,122 @@ describe("registerUpdateEvent on a series with overrides", () => {
 		expect(text(vevents["2026-12-15T09:00:00Z"], "summary")).toBe(
 			"Planning instead"
 		);
+	});
+
+	// Issue #314: the series' attendee list replaces every override's.
+	describe("attendees", () => {
+		const series = [
+			"BEGIN:VEVENT",
+			"UID:event-123",
+			"DTSTAMP:20261120T100000Z",
+			"DTSTART:20261203T090000Z",
+			"DTEND:20261203T100000Z",
+			"RRULE:FREQ=WEEKLY",
+			"SUMMARY:Weekly sync",
+			"ORGANIZER:mailto:alice@example.com",
+			"ATTENDEE;CN=Alice;PARTSTAT=ACCEPTED:mailto:alice@example.com",
+			"END:VEVENT",
+		];
+		// Moved by an hour, with its own guest and no organizer.
+		const ownGuests = [
+			"BEGIN:VEVENT",
+			"UID:event-123",
+			"DTSTAMP:20261120T100000Z",
+			"RECURRENCE-ID:20261210T090000Z",
+			"DTSTART:20261210T100000Z",
+			"DTEND:20261210T110000Z",
+			"SUMMARY:Weekly sync",
+			"ATTENDEE:mailto:bob@example.com",
+			"END:VEVENT",
+		];
+		// Moved, with the series' guests.
+		const seriesGuests = [
+			"BEGIN:VEVENT",
+			"UID:event-123",
+			"DTSTAMP:20261120T100000Z",
+			"RECURRENCE-ID:20261217T090000Z",
+			"DTSTART:20261217T110000Z",
+			"DTEND:20261217T120000Z",
+			"SUMMARY:Weekly sync",
+			"ORGANIZER:mailto:alice@example.com",
+			"ATTENDEE;CN=Alice;PARTSTAT=ACCEPTED:mailto:alice@example.com",
+			"END:VEVENT",
+		];
+
+		const components = (written: string) =>
+			new ICAL.Component(ICAL.parse(written)).getAllSubcomponents("vevent");
+		const attendeesOf = (vevent: ICAL.Component) =>
+			vevent
+				.getAllProperties("attendee")
+				.map((prop) => String(prop.getFirstValue()));
+
+		it("removes every attendee from every occurrence and says who left an occurrence's own list", async () => {
+			const { texts, written } = await updated(
+				resource(ownGuests, series, seriesGuests),
+				{ attendees: [] }
+			);
+
+			for (const vevent of components(written)) {
+				expect(vevent.hasProperty("attendee")).toBe(false);
+			}
+			expect(texts).toEqual([
+				"event-123",
+				"These occurrences had their own attendees and now have the series' list:\n2026-12-10T10:00:00.000Z: removed bob@example.com",
+			]);
+		});
+
+		it("sets the new list on every occurrence, keeping a remaining attendee's parameters", async () => {
+			const { texts, written } = await updated(
+				resource(series, ownGuests, seriesGuests),
+				{ attendees: ["alice@example.com", "carol@example.com"] }
+			);
+
+			const vevents = components(written);
+			for (const vevent of vevents) {
+				expect(attendeesOf(vevent).sort()).toEqual([
+					"mailto:alice@example.com",
+					"mailto:carol@example.com",
+				]);
+				expect(text(vevent, "organizer")).toBe("mailto:alice@example.com");
+			}
+			const stored = vevents.find((v) => !v.hasProperty("recurrence-id"));
+			const alice = stored
+				?.getAllProperties("attendee")
+				.find((prop) => prop.getFirstValue() === "mailto:alice@example.com");
+			expect(alice?.getParameter("partstat")).toBe("ACCEPTED");
+			const moved = vevents.find(
+				(v) => text(v, "recurrence-id") === "2026-12-10T09:00:00Z"
+			);
+			expect(text(moved, "dtstart")).toBe("2026-12-10T10:00:00Z");
+			expect(texts[1]).toBe(
+				"These occurrences had their own attendees and now have the series' list:\n2026-12-10T10:00:00.000Z: removed bob@example.com; added alice@example.com, carol@example.com"
+			);
+			expect(texts).toHaveLength(2);
+		});
+
+		it("returns the uid alone when only overrides with the series' list change", async () => {
+			const { texts, written } = await updated(resource(series, seriesGuests), {
+				attendees: [],
+			});
+
+			for (const vevent of components(written)) {
+				expect(vevent.hasProperty("attendee")).toBe(false);
+			}
+			expect(texts).toEqual(["event-123"]);
+		});
+
+		it("leaves an occurrence's own attendees as stored when the call has no attendees", async () => {
+			const { texts, written } = await updated(resource(series, ownGuests), {
+				summary: "Team sync",
+			});
+
+			const moved = components(written).find((v) =>
+				v.hasProperty("recurrence-id")
+			);
+			expect(attendeesOf(moved as ICAL.Component)).toEqual([
+				"mailto:bob@example.com",
+			]);
+			expect(texts).toEqual(["event-123"]);
+		});
 	});
 });
