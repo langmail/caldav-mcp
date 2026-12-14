@@ -145,6 +145,8 @@ Use the VS Code button above, or add the server to `.vscode/mcp.json` in your wo
 
 Any MCP client that starts stdio servers can run it: the command is `npx -y caldav-mcp`, with the environment variables from [Configuration](#configuration). Most clients take the `mcpServers` entry from the top of this page as it is. For a client that connects to a URL instead, run the server [over HTTP](#over-http).
 
+A script that writes requests into the server's stdin keeps stdin open until it has read a response for every request it sent, and only then closes it. Requests still running when stdin closes are cancelled and get no response. MCP clients such as Claude Code keep stdin open and need nothing.
+
 </details>
 
 ### Over HTTP
