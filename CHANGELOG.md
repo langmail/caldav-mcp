@@ -1,3 +1,9 @@
+## [3.0.2](https://github.com/langmail/caldav-mcp/compare/v3.0.1...v3.0.2) (2026-12-14)
+
+### Bug Fixes
+
+* **update_event:** replace the attendees of every occurrence of a series ([#317](https://github.com/langmail/caldav-mcp/issues/317)) ([8ddbb7f](https://github.com/langmail/caldav-mcp/commit/8ddbb7ffd1c23a2c1ec6b351069cc2b907bbea42)), closes [#314](https://github.com/langmail/caldav-mcp/issues/314)
+
 ## [3.0.1](https://github.com/langmail/caldav-mcp/compare/v3.0.0...v3.0.1) (2026-12-14)
 
 ### Bug Fixes
