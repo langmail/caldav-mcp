@@ -129,12 +129,17 @@ describe("a CalDAV server with a self-signed certificate", () => {
 			stderr += String(chunk);
 		});
 		const client = new Client({ name: "test", version: "0.0.0" });
-		await client.connect(transport);
-		const result = (await client.callTool({
-			arguments: {},
-			name: "list_calendars",
-		})) as { content: { text: string }[]; isError?: boolean };
-		await client.close();
+		let result: { content: { text: string }[]; isError?: boolean };
+		try {
+			await client.connect(transport);
+			result = (await client.callTool({
+				arguments: {},
+				name: "list_calendars",
+			})) as typeof result;
+		} finally {
+			// Also stops the server when connecting or the call fails.
+			await client.close();
+		}
 
 		expect(result.isError).toBeFalsy();
 		expect(result.content[0]?.text).toContain("Self-signed work");
@@ -155,7 +160,13 @@ describe("a CalDAV server with a self-signed certificate", () => {
 		child.stderr.on("data", (chunk) => {
 			stderr += String(chunk);
 		});
-		const code = await new Promise((resolve) => child.on("exit", resolve));
+		let code: unknown;
+		try {
+			code = await new Promise((resolve) => child.on("exit", resolve));
+		} finally {
+			// A server that hangs instead of exiting must not outlive the test.
+			child.kill();
+		}
 
 		expect(code).toBe(1);
 		expect(stderr).toContain("self-signed certificate");

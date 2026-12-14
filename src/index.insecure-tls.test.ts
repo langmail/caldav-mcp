@@ -8,6 +8,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("ts-caldav");
 vi.mock("@modelcontextprotocol/server/stdio");
 vi.mock("./server.js");
+// The host runtime's TLS library must not add a stderr line to these tests.
+vi.mock("./tls-check.js", () => ({ postQuantumWarning: () => undefined }));
 
 describe("startup with CALDAV_INSECURE_TLS=true", () => {
 	const createdWith: unknown[] = [];
