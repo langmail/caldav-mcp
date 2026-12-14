@@ -5,6 +5,7 @@ import { hrefFor } from "./caldav-href.js";
 import { calendarUrlSchema } from "./calendar-url-schema.js";
 import { isoDateTime } from "./iso-datetime.js";
 import { updatedAlarms } from "./reminder.js";
+import { seriesTodo } from "./series-todo.js";
 import type { TodoStatus } from "./todo-status.js";
 import { todoStatusSchema } from "./todo-status.js";
 
@@ -79,7 +80,9 @@ export function registerUpdateTodo(accounts: Accounts, server: McpServer) {
 			);
 
 			const href = hrefFor(calendarUrl, uid);
-			const [existing] = await client.getTodosByHref(calendarUrl, [href]);
+			const existing = seriesTodo(
+				await client.getTodosByHref(calendarUrl, [href])
+			);
 			if (!existing) {
 				throw new Error(`Todo not found: ${uid}`);
 			}

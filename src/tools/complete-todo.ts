@@ -4,6 +4,7 @@ import type { Accounts } from "../accounts.js";
 import { hrefFor } from "./caldav-href.js";
 import { calendarUrlSchema } from "./calendar-url-schema.js";
 import { writableAlarms } from "./reminder.js";
+import { seriesTodo } from "./series-todo.js";
 
 interface CompleteTodoInput {
 	calendarUrl: string;
@@ -43,7 +44,9 @@ export function registerCompleteTodo(accounts: Accounts, server: McpServer) {
 				args.calendarUrl
 			);
 			const href = hrefFor(calendarUrl, uid);
-			const [existing] = await client.getTodosByHref(calendarUrl, [href]);
+			const existing = seriesTodo(
+				await client.getTodosByHref(calendarUrl, [href])
+			);
 			if (!existing) {
 				throw new Error(`Todo not found: ${uid}`);
 			}
