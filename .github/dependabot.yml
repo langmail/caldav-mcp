@@ -5,6 +5,15 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    ignore:
+      # Hold: ts-caldav passes an `Agent` from our undici to Node's built-in
+      # fetch, and an undici 8 `Agent` fails ("invalid onRequestStart method")
+      # on Node 22 and 24, which bundle undici 6 and 7. CALDAV_INSECURE_TLS
+      # would break there, and CI only runs Node 26. Drop this entry when the
+      # oldest Node in `engines` (package.json) bundles undici 8 or later
+      # (`node -p process.versions.undici`).
+      - dependency-name: "undici"
+        update-types: ["version-update:semver-major"]
     groups:
       devDependencies:
         patterns:
