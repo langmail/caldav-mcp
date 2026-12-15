@@ -5,6 +5,13 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    ignore:
+      # Hold: an undici 8 `Agent` breaks Node 22's built-in fetch ("invalid
+      # onRequestStart method"), so CALDAV_INSECURE_TLS would fail there, and
+      # CI only runs Node 26. Drop this entry when `engines` in package.json
+      # no longer allows Node 22.
+      - dependency-name: "undici"
+        update-types: ["version-update:semver-major"]
     groups:
       devDependencies:
         patterns:
