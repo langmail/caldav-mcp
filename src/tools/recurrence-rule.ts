@@ -1,7 +1,7 @@
-import type { RecurrenceRule } from "ts-caldav";
+import type { Event, RecurrenceRule } from "ts-caldav";
 import { z } from "zod";
 import { isoDateTime } from "./iso-datetime.js";
-import { toWholeDayDate } from "./whole-day-date.js";
+import { carryOverWholeDayDates, toWholeDayDate } from "./whole-day-date.js";
 
 export interface RecurrenceRuleInput {
 	byday?: string[] | undefined;
@@ -42,12 +42,57 @@ export function toRecurrenceRule(
 	return out;
 }
 
+const FREQUENCIES = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
+
+/**
+ * The rule `update_event` writes. With `freq` the passed rule replaces the
+ * stored one as a whole. Without it, the passed parts change the stored rule
+ * and the rest is kept, so `{interval: 2}` turns a weekly series into an
+ * every-other-week one that keeps its days and its count or until. Parts
+ * ts-caldav does not read, such as BYSETPOS, are lost (#332). A passed `count`
+ * drops a stored `until` and the other way round, since a rule may have only
+ * one of them. ts-caldav would write a rule without a frequency as
+ * `FREQ=null`, so an event without one to keep is refused.
+ */
+export function mergeRecurrenceRule(
+	existing: Event,
+	input: RecurrenceRuleInput,
+	wholeDay: boolean | undefined
+): RecurrenceRule {
+	const given = toRecurrenceRule(input, wholeDay);
+	if (input.freq !== undefined) {
+		return given;
+	}
+	// A whole-day series' UNTIL comes back as local midnight; reshape it so
+	// the writer stores the same day again.
+	const stored =
+		(wholeDay && carryOverWholeDayDates(existing).recurrenceRule) ||
+		existing.recurrenceRule;
+	if (!stored?.freq) {
+		throw new Error(
+			`This event has no daily, weekly, monthly or yearly repeat rule to change, so recurrenceRule needs freq (${FREQUENCIES.join(", ")}). Nothing was changed.`
+		);
+	}
+	const { count, until, ...rest } = stored;
+	return {
+		...rest,
+		...(input.until === undefined && count !== undefined && { count }),
+		...(input.count === undefined && until !== undefined && { until }),
+		...given,
+	};
+}
+
 export const recurrenceRuleSchema = z.object({
 	byday: z.array(z.string()).optional(), // e.g. ["MO", "TU"]
 	bymonth: z.array(z.number()).optional(),
 	bymonthday: z.array(z.number()).optional(),
 	count: z.number().optional(),
-	freq: z.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]).optional(),
+	freq: z.enum(FREQUENCIES).optional(),
 	interval: z.number().optional(),
 	until: isoDateTime("Last occurrence at or before this datetime").optional(),
+});
+
+/** `create_event` has no stored rule to keep, so `freq` is required. */
+export const createRecurrenceRuleSchema = recurrenceRuleSchema.extend({
+	freq: z.enum(FREQUENCIES),
 });

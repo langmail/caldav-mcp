@@ -16,7 +16,10 @@ import {
 	transparentSchema,
 } from "./event-extras.js";
 import type { RecurrenceRuleInput } from "./recurrence-rule.js";
-import { recurrenceRuleSchema, toRecurrenceRule } from "./recurrence-rule.js";
+import {
+	createRecurrenceRuleSchema,
+	toRecurrenceRule,
+} from "./recurrence-rule.js";
 import {
 	eventEndSchema,
 	eventStartSchema,
@@ -57,7 +60,11 @@ export const createEventDefinition = {
 			.describe(
 				"Organizer email (no mailto:), written as ORGANIZER; a scheduling-capable server (e.g. Radicale with the email/iMIP hook) uses it to send invitations, updates and cancellations to the attendees."
 			),
-		recurrenceRule: recurrenceRuleSchema.optional(),
+		recurrenceRule: createRecurrenceRuleSchema
+			.optional()
+			.describe(
+				"Makes the event repeat from `start` on. `freq` is required (DAILY, WEEKLY, MONTHLY or YEARLY); the other fields narrow it."
+			),
 		reminderBefore: reminderBeforeSchema
 			.optional()
 			.describe(
