@@ -21,10 +21,14 @@ import {
 } from "./event-extras.js";
 import { eventsByUid } from "./find-by-uid.js";
 import type { RecurrenceRuleInput } from "./recurrence-rule.js";
-import { recurrenceRuleSchema, toRecurrenceRule } from "./recurrence-rule.js";
+import {
+	replacedRecurrenceRuleSchema,
+	toRecurrenceRule,
+} from "./recurrence-rule.js";
 import { writableAlarms } from "./reminder.js";
 import type { SeriesChange } from "./series-overrides.js";
 import { inheritToOverrides } from "./series-overrides.js";
+import { updateTextFields } from "./text-fields.js";
 import {
 	carryOverWholeDayDates,
 	eventEndSchema,
@@ -59,15 +63,15 @@ export const updateEventDefinition = {
 		"Changes an existing event; only the fields provided change. Use it to rename, move or edit an event found with list_events. For a recurring event (`recurring: true` in list_events) the uid names the whole series and no tool changes or removes a single occurrence, so when the user asks for one, tell them so and ask how to go on instead of acting on the series. To remove an event use delete_event, and for tasks use update_todo. Returns the event's `uid`. For a one-day full-day event, set `wholeDay` to true and set `start` and `end` to the same calendar day. Any update of an event with attendees rewrites them as bare addresses, dropping their names and replies (accepted/declined). A change to a series applies to every occurrence, and a new `start` or `end` moves the series' first occurrence, so passing one occurrence's dates from list_events drops every earlier occurrence.",
 	inputSchema: {
 		calendarUrl: calendarUrlSchema,
-		description: z.string().optional(),
+		description: updateTextFields.description,
 		end: eventEndSchema.optional(),
-		location: z.string().optional(),
+		location: updateTextFields.location,
 		organizer: emailAddressOrEmptySchema
 			.optional()
 			.describe(
 				"Organizer email (no mailto:); pass to set or change ORGANIZER, or an empty string to remove it (only when the event has no attendees). Omit to leave it as stored."
 			),
-		recurrenceRule: recurrenceRuleSchema.optional(),
+		recurrenceRule: replacedRecurrenceRuleSchema,
 		reminderBefore: reminderBeforeSchema
 			.nullable()
 			.optional()
@@ -81,7 +85,7 @@ export const updateEventDefinition = {
 			.describe(
 				"The complete new attendee list (no mailto:): it replaces the stored one, so get the current attendees from list_events and include everyone who should stay. On a recurring event it replaces the attendees of every occurrence, including occurrences that list_events shows with their own attendees. An empty list removes all attendees. Omit to leave them as stored. Requires an organizer."
 			),
-		summary: z.string().optional(),
+		summary: updateTextFields.summary,
 		transparent: transparentSchema
 			.nullable()
 			.optional()
