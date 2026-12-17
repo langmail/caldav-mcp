@@ -12,4 +12,8 @@ export const todoStatusSchema = z.enum([
 	"CANCELLED",
 ]);
 
+/** What each status means, for the tools that take one. */
+export const todoStatusValues =
+	"NEEDS-ACTION (open), IN-PROCESS (being worked on), COMPLETED (done) or CANCELLED";
+
 export type TodoStatus = z.infer<typeof todoStatusSchema>;
