@@ -1,3 +1,9 @@
+## [3.1.1](https://github.com/langmail/caldav-mcp/compare/v3.1.0...v3.1.1) (2026-12-17)
+
+### Bug Fixes
+
+* keep repeat rules valid when freq is left out ([#333](https://github.com/langmail/caldav-mcp/issues/333)) ([e538857](https://github.com/langmail/caldav-mcp/commit/e538857fac49133a965973ad4c84069963a50207)), closes [#325](https://github.com/langmail/caldav-mcp/issues/325)
+
 # [3.1.0](https://github.com/langmail/caldav-mcp/compare/v3.0.2...v3.1.0) (2026-12-14)
 
 ### Features
