@@ -1,7 +1,9 @@
+import ICAL from "ical.js";
 import type { Event, RecurrenceRule } from "ts-caldav";
 import { z } from "zod";
 import { isoDateTime } from "./iso-datetime.js";
-import { carryOverWholeDayDates, toWholeDayDate } from "./whole-day-date.js";
+import { normalizeUntil } from "./recurrence.js";
+import { localDayToWholeDayDate, toWholeDayDate } from "./whole-day-date.js";
 
 export interface RecurrenceRuleInput {
 	byday?: string[] | undefined;
@@ -44,42 +46,139 @@ export function toRecurrenceRule(
 
 const FREQUENCIES = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 
+// ts-caldav 0.4.7 reads an RRULE into a `RecurrenceRule` that has no room
+// for BYSETPOS, BYHOUR, BYMINUTE, BYWEEKNO, BYYEARDAY or an HOURLY, MINUTELY
+// or SECONDLY frequency, and writes a changed rule back from that reading,
+// dropping those parts or writing `FREQ=null`
+// (https://github.com/langmail/caldav-mcp/issues/334). Its `amend` keeps the
+// stored RRULE line as long as the rule it is handed equals its own reading
+// of that line. So `update_event` edits the RRULE in the stored resource and
+// hands over ts-caldav's reading of the edited line: the line is written as
+// it is, every part included.
+
 /**
- * The rule `update_event` writes. With `freq` the passed rule replaces the
- * stored one as a whole. Without it, the passed parts change the stored rule
- * and the rest is kept, so `{interval: 2}` turns a weekly series into an
- * every-other-week one that keeps its days and its count or until. Parts
- * ts-caldav does not read, such as BYSETPOS, are lost (#332). A passed `count`
- * drops a stored `until` and the other way round, since a rule may have only
- * one of them. ts-caldav would write a rule without a frequency as
- * `FREQ=null`, so an event without one to keep is refused.
+ * ts-caldav's `parseRecurrence`, so its `amend` sees no change to the rule.
+ * Parts it leaves undefined are left out, which its comparison treats alike.
  */
-export function mergeRecurrenceRule(
-	existing: Event,
+function readRecurrence(recur: ICAL.Recur): RecurrenceRule {
+	const freqs: readonly string[] = FREQUENCIES;
+	const parts = recur.parts as Record<string, (string | number)[] | undefined>;
+	const read = {
+		freq: freqs.includes(recur.freq) ? recur.freq : undefined,
+		interval: recur.interval,
+		count: recur.count || undefined,
+		until: recur.until?.toJSDate(),
+		wkst:
+			typeof recur.wkst === "number"
+				? ICAL.Recur.numericDayToIcalDay(recur.wkst)
+				: undefined,
+		byday: parts.BYDAY?.map(String),
+		bymonthday: parts.BYMONTHDAY?.map(Number),
+		bymonth: parts.BYMONTH?.map(Number),
+	};
+	return Object.fromEntries(
+		Object.entries(read).filter(([, value]) => value !== undefined)
+	) as RecurrenceRule;
+}
+
+/** The parts of `input` written into the stored rule, the rest kept. */
+function editRecur(
+	recur: ICAL.Recur,
 	input: RecurrenceRuleInput,
-	wholeDay: boolean | undefined
-): RecurrenceRule {
-	const given = toRecurrenceRule(input, wholeDay);
-	if (input.freq !== undefined) {
-		return given;
+	wholeDay: boolean
+) {
+	if (input.interval !== undefined) {
+		recur.interval = input.interval;
 	}
-	// A whole-day series' UNTIL comes back as local midnight; reshape it so
-	// the writer stores the same day again.
-	const stored =
-		(wholeDay && carryOverWholeDayDates(existing).recurrenceRule) ||
-		existing.recurrenceRule;
-	if (!stored?.freq) {
+	// A rule may have only one of COUNT and UNTIL.
+	if (input.count !== undefined) {
+		recur.count = input.count;
+		recur.until = null;
+	}
+	if (input.until !== undefined) {
+		recur.until = wholeDay
+			? ICAL.Time.fromDateString(input.until.slice(0, 10))
+			: ICAL.Time.fromJSDate(new Date(input.until), true);
+		recur.count = null;
+	}
+	const byParts = [
+		["BYDAY", input.byday],
+		["BYMONTHDAY", input.bymonthday],
+		["BYMONTH", input.bymonth],
+	] as const;
+	for (const [name, values] of byParts) {
+		if (values !== undefined) {
+			recur.setComponent(name, values);
+		}
+	}
+}
+
+/** What `update_event` hands ts-caldav for the series' repeat rule. */
+export interface RuleUpdate {
+	/** The resource to amend, when the call edited it: `ics` or its RRULE. */
+	ics?: string | undefined;
+	/** The rule to write, when it is not the one the event carries over. */
+	recurrenceRule?: RecurrenceRule;
+}
+
+/**
+ * The repeat rule `update_event` writes. With `freq` the passed rule replaces
+ * the stored one as a whole. Without it, the passed parts change the stored
+ * RRULE in the resource and every other part is kept, so `{interval: 2}` turns a
+ * "last weekday of the month" series into an every-other-month one. A passed
+ * `count` drops a stored `until` and the other way round. An event that does
+ * not repeat has no rule to change, so it is refused. Without
+ * `recurrenceRule`, the stored reading is handed back so ts-caldav keeps the
+ * RRULE line, unless it rebuilds the rule anyway because `wholeDay` changes.
+ *
+ * `edited` is the resource `inheritToOverrides` edited, if it did;
+ * `wholeDay` is the event's after the call.
+ */
+export function updateRecurrence(
+	existing: Event,
+	edited: string | undefined,
+	input: RecurrenceRuleInput | undefined,
+	wholeDay: boolean | undefined
+): RuleUpdate {
+	const ics = edited ?? existing.ics;
+	const wholeDayChanges = Boolean(wholeDay) !== Boolean(existing.wholeDay);
+	if (input === undefined) {
+		return ics && !wholeDayChanges && existing.recurrenceRule
+			? { ics: edited, recurrenceRule: existing.recurrenceRule }
+			: { ics: edited };
+	}
+	if (input.freq !== undefined) {
+		return { ics: edited, recurrenceRule: toRecurrenceRule(input, wholeDay) };
+	}
+	const vcalendar =
+		ics && !existing.recurrenceId
+			? new ICAL.Component(ICAL.parse(normalizeUntil(ics)))
+			: undefined;
+	const master = vcalendar
+		?.getAllSubcomponents("vevent")
+		.find(
+			(vevent) =>
+				vevent.getFirstPropertyValue("uid") === existing.uid &&
+				!vevent.hasProperty("recurrence-id")
+		);
+	const rrule = master?.getFirstProperty("rrule");
+	const recur = rrule?.getFirstValue();
+	if (!(vcalendar && rrule && recur instanceof ICAL.Recur)) {
 		throw new Error(
-			`This event has no daily, weekly, monthly or yearly repeat rule to change, so recurrenceRule needs freq (${FREQUENCIES.join(", ")}). Nothing was changed.`
+			`This event does not repeat, so recurrenceRule needs freq (${FREQUENCIES.join(", ")}). Nothing was changed.`
 		);
 	}
-	const { count, until, ...rest } = stored;
-	return {
-		...rest,
-		...(input.until === undefined && count !== undefined && { count }),
-		...(input.count === undefined && until !== undefined && { until }),
-		...given,
-	};
+	editRecur(recur, input, Boolean(wholeDay));
+	rrule.setValue(recur);
+	const recurrenceRule = readRecurrence(
+		ICAL.Recur.fromString(recur.toString())
+	);
+	// A change of `wholeDay` makes ts-caldav rebuild the rule from this
+	// reading; anchor UNTIL's day the way `carryOverWholeDayDates` does.
+	if (wholeDayChanges && wholeDay && recurrenceRule.until) {
+		recurrenceRule.until = localDayToWholeDayDate(recurrenceRule.until);
+	}
+	return { ics: vcalendar.toString(), recurrenceRule };
 }
 
 export const recurrenceRuleSchema = z.object({

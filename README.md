@@ -405,7 +405,7 @@ Parameters:
 - `end`: string (optional) — End datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD), which is the last day the event covers (inclusive).
 - `location`: string (optional)
 - `organizer`: string (optional) — Organizer email (no mailto:); pass to set or change ORGANIZER, or an empty string to remove it (only when the event has no attendees). Omit to leave it as stored.
-- `recurrenceRule`: object (optional) — With `freq`, replaces the stored repeat rule as a whole: fields left out are not kept. Without `freq`, changes only the fields passed and keeps the stored rule's other fields, e.g. `{interval: 2}` makes a weekly series repeat every other week on the same days, keeping its `count` or `until`; a passed `count` replaces a stored `until` and the other way round. Stored rule parts without a field here (such as BYSETPOS) are dropped either way. An event that does not repeat needs `freq`.
+- `recurrenceRule`: object (optional) — Without `freq`, changes only the fields passed and keeps every other part of the stored repeat rule, including parts with no field here (such as "last weekday of the month" or an hourly frequency), e.g. `{interval: 2}` makes a series repeat every other week or month on the same days, keeping its `count` or `until`; a passed `count` replaces a stored `until` and the other way round. With `freq`, replaces the whole stored repeat rule: fields left out, and parts with no field here, are not kept. An event that does not repeat needs `freq`.
   - `byday`: array of string (optional)
   - `bymonth`: array of number (optional)
   - `bymonthday`: array of number (optional)
