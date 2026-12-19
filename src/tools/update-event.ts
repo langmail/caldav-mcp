@@ -21,10 +21,7 @@ import {
 } from "./event-extras.js";
 import { eventsByUid } from "./find-by-uid.js";
 import type { RecurrenceRuleInput } from "./recurrence-rule.js";
-import {
-	mergeRecurrenceRule,
-	recurrenceRuleSchema,
-} from "./recurrence-rule.js";
+import { recurrenceRuleSchema, updateRecurrence } from "./recurrence-rule.js";
 import { writableAlarms } from "./reminder.js";
 import type { SeriesChange } from "./series-overrides.js";
 import { inheritToOverrides } from "./series-overrides.js";
@@ -73,7 +70,7 @@ export const updateEventDefinition = {
 		recurrenceRule: recurrenceRuleSchema
 			.optional()
 			.describe(
-				"With `freq`, replaces the stored repeat rule as a whole: fields left out are not kept. Without `freq`, changes only the fields passed and keeps the stored rule's other fields, e.g. `{interval: 2}` makes a weekly series repeat every other week on the same days, keeping its `count` or `until`; a passed `count` replaces a stored `until` and the other way round. Stored rule parts without a field here (such as BYSETPOS) are dropped either way. An event that does not repeat needs `freq`."
+				'Without `freq`, changes only the fields passed and keeps every other part of the stored repeat rule, including parts with no field here (such as "last weekday of the month" or an hourly frequency), e.g. `{interval: 2}` makes a series repeat every other week or month on the same days, keeping its `count` or `until`; a passed `count` replaces a stored `until` and the other way round. With `freq`, replaces the whole stored repeat rule: fields left out, and parts with no field here, are not kept. An event that does not repeat needs `freq`.'
 			),
 		reminderBefore: reminderBeforeSchema
 			.nullable()
@@ -251,10 +248,16 @@ export function registerUpdateEvent(
 				transparent
 			);
 
-			const { attendeeChanges, ics } = inheritToOverrides(
+			const series = inheritToOverrides(
 				events,
 				existing,
 				seriesChange(args, alarms, customFields)
+			);
+			const { ics, ...rule } = updateRecurrence(
+				existing,
+				series.ics,
+				recurrenceRule,
+				effectiveWholeDay
 			);
 
 			const updated = await client.updateEvent(calendarUrl, {
@@ -272,13 +275,7 @@ export function registerUpdateEvent(
 				...(wholeDay !== undefined && { wholeDay }),
 				...(description !== undefined && { description }),
 				...(location !== undefined && { location }),
-				...(recurrenceRule !== undefined && {
-					recurrenceRule: mergeRecurrenceRule(
-						existing,
-						recurrenceRule,
-						effectiveWholeDay
-					),
-				}),
+				...(rule.recurrenceRule && { recurrenceRule: rule.recurrenceRule }),
 				...(alarms !== undefined && { alarms }),
 				...(customFields !== undefined && { customFields }),
 				...(ics !== undefined && { ics }),
@@ -287,10 +284,10 @@ export function registerUpdateEvent(
 			return {
 				content: [
 					{ text: updated.uid, type: "text" as const },
-					...(attendeeChanges.length > 0
+					...(series.attendeeChanges.length > 0
 						? [
 								{
-									text: `These occurrences had their own attendees and now have the series' list:\n${attendeeChanges.join("\n")}`,
+									text: `These occurrences had their own attendees and now have the series' list:\n${series.attendeeChanges.join("\n")}`,
 									type: "text" as const,
 								},
 							]
