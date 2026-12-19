@@ -324,7 +324,13 @@ async function main() {
 			async (before, c) => {
 				const ok = await before;
 				const uid = `caldav-mcp-smoke-${randomUUID()}`;
-				const { calls, failures } = await runCase(client, calendar.url, c, uid);
+				const { calls, failures } = await runCase(
+					client,
+					calendar.url,
+					c,
+					uid,
+					id
+				);
 				for (const f of failures) {
 					console.log(`✗ ${f}`);
 				}
