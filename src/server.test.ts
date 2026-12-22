@@ -157,6 +157,25 @@ describe("createServer", () => {
 		expect(content.text).toContain("start: Invalid datetime");
 		expect(content.text).toContain("2026-05-01T09:00:00+02:00");
 	});
+
+	// Issue #325: without a frequency ts-caldav writes `RRULE:FREQ=null`.
+	it("refuses a new event's repeat rule without freq, naming its values", async () => {
+		const result = await mcpClient.callTool({
+			arguments: {
+				calendarUrl: "https://dav.example.com/cal/",
+				end: "2026-05-01T10:00:00+02:00",
+				recurrenceRule: { interval: 2 },
+				start: "2026-05-01T09:00:00+02:00",
+				summary: "Weekly sync",
+			},
+			name: "create_event",
+		});
+
+		expect(result.isError).toBe(true);
+		const [content] = result.content as { text: string; type: string }[];
+		expect(content.text).toContain("recurrenceRule.freq");
+		expect(content.text).toContain('"DAILY"|"WEEKLY"|"MONTHLY"|"YEARLY"');
+	});
 });
 
 describe("serveStdio with createServer", () => {
