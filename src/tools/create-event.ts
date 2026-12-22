@@ -15,6 +15,12 @@ import {
 	toTransp,
 	transparentSchema,
 } from "./event-extras.js";
+import {
+	chooseTimeZone,
+	timeZoneDescription,
+	timeZoneSchema,
+	utcSeriesNote,
+} from "./event-time-zone.js";
 import type { RecurrenceRuleInput } from "./recurrence-rule.js";
 import {
 	createRecurrenceRuleSchema,
@@ -37,6 +43,7 @@ interface CreateEventInput {
 	reminderBefore?: string | undefined;
 	start: string;
 	summary: string;
+	timeZone?: string | undefined;
 	transparent?: boolean | undefined;
 	wholeDay?: boolean | undefined;
 }
@@ -78,13 +85,21 @@ export const createEventDefinition = {
 				"Attendee emails (no mailto:), written as ATTENDEE lines; a scheduling-capable server mails them the invitation. Requires organizer."
 			),
 		summary: z.string(),
+		timeZone: timeZoneSchema
+			.optional()
+			.describe(
+				timeZoneDescription(
+					"The event is stored in this zone, so it stays at the same local time across daylight saving changes; `start` must carry the zone's offset on that date."
+				)
+			),
 		transparent: transparentSchema
 			.optional()
 			.describe("Mark the event as free (true) or busy (false)"),
 		wholeDay: z.boolean().optional().describe("Create as a whole-day event"),
 	},
 	name: "create_event",
-	returns: "The unique ID of the created event",
+	returns:
+		"The unique ID of the created event. For a repeating timed event stored without a time zone and without `timeZone`, a further text item says so and how to keep its local time.",
 } as const;
 
 export function registerCreateEvent(
@@ -114,6 +129,7 @@ export function registerCreateEvent(
 				transparent,
 				organizer,
 				attendees,
+				timeZone,
 			} = args;
 			refuseAttendees(
 				access,
@@ -124,6 +140,9 @@ export function registerCreateEvent(
 				args.calendarUrl
 			);
 			assertOrganizerForAttendees(organizer, attendees ?? []);
+			const zone = wholeDay
+				? undefined
+				: chooseTimeZone({ explicit: timeZone, start });
 			// organizer/attendees and TRANSP go through ts-caldav's customFields,
 			// which it writes as plain ICS properties.
 			const customFields: Record<string, string | string[]> = {};
@@ -140,6 +159,7 @@ export function registerCreateEvent(
 				end: toEventDate(end, wholeDay),
 				start: toEventDate(start, wholeDay),
 				summary,
+				...(zone !== undefined && { endTzid: zone, startTzid: zone }),
 				...(wholeDay !== undefined && { wholeDay }),
 				...(description !== undefined && { description }),
 				...(location !== undefined && { location }),
@@ -153,7 +173,15 @@ export function registerCreateEvent(
 			});
 
 			return {
-				content: [{ text: event.uid, type: "text" as const }],
+				content: [
+					{ text: event.uid, type: "text" as const },
+					...(recurrenceRule !== undefined &&
+					!wholeDay &&
+					zone === undefined &&
+					timeZone === undefined
+						? [{ text: utcSeriesNote(event.uid), type: "text" as const }]
+						: []),
+				],
 			};
 		}
 	);
