@@ -1026,6 +1026,19 @@ describe("registerUpdateEvent on a series with overrides", () => {
 		);
 	});
 
+	it("edits the series' rule and its overrides in the one resource it writes", async () => {
+		const vevents = await componentsAfter(resource(inherited, master), {
+			recurrenceRule: { interval: 2 },
+			summary: "Team sync",
+		});
+
+		expect(
+			String(vevents.master?.getFirstPropertyValue("rrule")).split(";").sort()
+		).toEqual(["COUNT=5", "FREQ=WEEKLY", "INTERVAL=2"]);
+		expect(text(vevents.master, "summary")).toBe("Team sync");
+		expect(text(vevents["2026-12-08T09:00:00Z"], "summary")).toBe("Team sync");
+	});
+
 	it("moves the series but never an override's times or RECURRENCE-ID", async () => {
 		const vevents = await componentsAfter(resource(inherited, master), {
 			end: "2026-12-01T09:00:00Z",
@@ -1276,6 +1289,108 @@ describe("registerUpdateEvent recurrenceRule without freq", () => {
 		expect(rrule).toEqual(parts("FREQ=WEEKLY;UNTIL=20270201T090000Z;BYDAY=MO"));
 	});
 
+	// Issue #332: parts ts-caldav does not read are kept too.
+	it("keeps a stored BYSETPOS", async () => {
+		const rrule = await rruleAfter(
+			stored(
+				...timed,
+				"RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=6"
+			),
+			{ interval: 2 }
+		);
+
+		expect(rrule).toEqual(
+			parts("FREQ=MONTHLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=6")
+		);
+	});
+
+	it.each([
+		"FREQ=DAILY;BYHOUR=9,17;BYMINUTE=30;COUNT=6",
+		"FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;WKST=SU;COUNT=6",
+		"FREQ=YEARLY;BYYEARDAY=1,100;COUNT=6",
+	])("keeps the other parts of %s", async (rule) => {
+		const rrule = await rruleAfter(stored(...timed, `RRULE:${rule}`), {
+			interval: 2,
+		});
+
+		expect(rrule).toEqual(parts(`${rule};INTERVAL=2`));
+	});
+
+	it("changes an hourly series instead of refusing it", async () => {
+		const rrule = await rruleAfter(
+			stored(...timed, "RRULE:FREQ=HOURLY;COUNT=10"),
+			{ interval: 3 }
+		);
+
+		expect(rrule).toEqual(parts("FREQ=HOURLY;INTERVAL=3;COUNT=10"));
+	});
+
+	it("replaces a stored UNTIL with a passed count, keeping BYSETPOS", async () => {
+		const rrule = await rruleAfter(
+			stored(
+				...wholeDay,
+				"RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;UNTIL=20270630"
+			),
+			{ count: 3 }
+		);
+
+		expect(rrule).toEqual(
+			parts("FREQ=MONTHLY;COUNT=3;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1")
+		);
+	});
+
+	it("sets a whole-day series' UNTIL on the passed day, keeping BYSETPOS", async () => {
+		const rrule = await rruleAfter(
+			stored(
+				...wholeDay,
+				"RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=6"
+			),
+			{ until: "2027-06-30T00:00:00+02:00" }
+		);
+
+		expect(rrule).toEqual(
+			parts("FREQ=MONTHLY;UNTIL=20270630;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1")
+		);
+	});
+
+	it.each([
+		["renaming a whole-day series", wholeDay, { summary: "Renamed" }],
+		[
+			"moving a whole-day series",
+			wholeDay,
+			{ end: "2026-12-09", start: "2026-12-09" },
+		],
+		["renaming a timed series", timed, { summary: "Renamed" }],
+		[
+			"moving a timed series",
+			timed,
+			{ end: "2026-12-09T10:00:00Z", start: "2026-12-09T09:00:00Z" },
+		],
+	])("leaves the RRULE as stored when %s", async (_case, dates, args) => {
+		const rule = "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;UNTIL=20270630";
+		const written = await writtenBy(
+			stored(
+				...dates,
+				`RRULE:${dates === wholeDay ? rule : `${rule}T090000Z`}`
+			),
+			args
+		);
+
+		expect(written).toContain(
+			`RRULE:${dates === wholeDay ? rule : `${rule}T090000Z`}\r\n`
+		);
+	});
+
+	it("leaves an hourly series' RRULE as stored when renaming it", async () => {
+		const written = await writtenBy(
+			stored(...timed, "RRULE:FREQ=HOURLY;COUNT=10"),
+			{ summary: "Renamed" }
+		);
+
+		expect(written).toContain("RRULE:FREQ=HOURLY;COUNT=10\r\n");
+		expect(written).toContain("SUMMARY:Renamed");
+	});
+
 	it("replaces the whole stored rule when freq is passed", async () => {
 		const rrule = await rruleAfter(
 			stored(...timed, "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10"),
@@ -1308,7 +1423,7 @@ describe("registerUpdateEvent recurrenceRule without freq", () => {
 				uid: "event-123",
 			})
 		).rejects.toThrow(
-			"no daily, weekly, monthly or yearly repeat rule to change, so recurrenceRule needs freq (DAILY, WEEKLY, MONTHLY, YEARLY). Nothing was changed."
+			"This event does not repeat, so recurrenceRule needs freq (DAILY, WEEKLY, MONTHLY, YEARLY). Nothing was changed."
 		);
 		expect(mockClient.updateEvent).not.toHaveBeenCalled();
 	});

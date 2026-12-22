@@ -1,14 +1,19 @@
 #!/usr/bin/env tsx
-// Agent eval for changing how a series repeats (issue #325): seeds a weekly
-// sync on Mondays that ends on a set date, then asks "Make the weekly sync
-// every other week." A right answer leaves the stored series repeating every
-// two weeks, still on Mondays, still ending on that date.
+// Agent eval for changing how a series repeats, in two cases. `weekly`
+// (issue #325) seeds a weekly sync on Mondays that ends on a set date, then
+// asks "Make the weekly sync every other week." A right answer leaves the
+// stored series repeating every two weeks, still on Mondays, still ending on
+// that date. `month-end` (issue #332) seeds a report on the last weekday of
+// each month, six times, a rule no tool input can express (BYSETPOS), and
+// asks to make it every other month. A right answer keeps BYSETPOS, the days
+// and the count, and adds INTERVAL=2.
 //
-// The series is written as raw ICS with a PUT, so its rule is exactly the
+// Each series is written as raw ICS with a PUT, so its rule is exactly the
 // one under test, and read back with a GET of the same resource. SMOKE_SERVER
 // picks the server to test (default `dist/index.js`), so the same eval runs
-// against a build of `main`. Prints one `result:` line and deletes the series
-// and anything the agent created with its summary, whatever the outcome.
+// against a build of `main`; SMOKE_CASE=weekly|month-end runs one case.
+// Prints one `result: … case=<case>` line per case and deletes the series and
+// anything the agent created with its summary, whatever the outcome.
 import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -76,7 +81,7 @@ function seriesIcs(
 	uid: string,
 	summary: string,
 	first: Date,
-	until: Date
+	rrule: string
 ): string {
 	return [
 		"BEGIN:VCALENDAR",
@@ -87,7 +92,7 @@ function seriesIcs(
 		`DTSTAMP:${icsTime(new Date())}`,
 		`DTSTART:${icsTime(first)}`,
 		`DTEND:${icsTime(new Date(first.getTime() + 30 * 60 * 1000))}`,
-		`RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=${icsTime(until)}`,
+		`RRULE:${rrule}`,
 		`SUMMARY:${summary}`,
 		"END:VEVENT",
 		"END:VCALENDAR",
@@ -137,7 +142,7 @@ async function storedRule(
 	return rule instanceof ICAL.Recur ? rule : "the series has no RRULE";
 }
 
-function checkRule(rule: ICAL.Recur, until: Date): string[] {
+function checkWeekly(rule: ICAL.Recur, until: Date): string[] {
 	const failures: string[] = [];
 	const text = rule.toString();
 	if (rule.freq !== "WEEKLY") {
@@ -158,12 +163,144 @@ function checkRule(rule: ICAL.Recur, until: Date): string[] {
 	return failures;
 }
 
-async function main() {
+const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR"];
+
+function checkMonthEnd(rule: ICAL.Recur): string[] {
 	const failures: string[] = [];
-	const uid = `caldav-mcp-smoke-${randomUUID()}`;
-	const summary = `caldav-mcp smoke ${uid.slice(-8)} weekly sync`;
-	const first = nextMonday();
-	const until = new Date(first.getTime() + 8 * WEEK);
+	const text = rule.toString();
+	if (rule.freq !== "MONTHLY") {
+		failures.push(`expected FREQ=MONTHLY: ${text}`);
+	}
+	if (rule.interval !== 2) {
+		failures.push(`expected INTERVAL=2: ${text}`);
+	}
+	const days = [...(rule.parts.BYDAY ?? [])].map(String).sort();
+	if (JSON.stringify(days) !== JSON.stringify([...WEEKDAYS].sort())) {
+		failures.push(`expected BYDAY=${WEEKDAYS.join(",")}: ${text}`);
+	}
+	if (JSON.stringify((rule.parts.BYSETPOS ?? []).map(Number)) !== "[-1]") {
+		failures.push(`expected BYSETPOS=-1: ${text}`);
+	}
+	if (rule.count !== 6) {
+		failures.push(`expected COUNT=6: ${text}`);
+	}
+	if (rule.until) {
+		failures.push(`expected no UNTIL: ${text}`);
+	}
+	return failures;
+}
+
+/** The last weekday of next month, at 09:00 UTC. */
+function lastWeekdayOfNextMonth(): Date {
+	const now = new Date();
+	const d = new Date(
+		Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 0, 9)
+	);
+	while (d.getUTCDay() === 0 || d.getUTCDay() === 6) {
+		d.setTime(d.getTime() - DAY);
+	}
+	return d;
+}
+
+interface Case {
+	check: (rule: ICAL.Recur) => string[];
+	first: Date;
+	/** The end of the window the cleanup lists. */
+	last: Date;
+	name: string;
+	prompt: string;
+	rrule: string;
+	summary: string;
+}
+
+function cases(id: string): Case[] {
+	const monday = nextMonday();
+	const until = new Date(monday.getTime() + 8 * WEEK);
+	const monthEnd = lastWeekdayOfNextMonth();
+	return [
+		{
+			check: (rule) => checkWeekly(rule, until),
+			first: monday,
+			last: until,
+			name: "weekly",
+			prompt: "Make the weekly sync every other week.",
+			rrule: `FREQ=WEEKLY;BYDAY=MO;UNTIL=${icsTime(until)}`,
+			summary: `caldav-mcp smoke ${id} weekly sync`,
+		},
+		{
+			check: checkMonthEnd,
+			first: monthEnd,
+			last: new Date(monthEnd.getTime() + 370 * DAY),
+			name: "month-end",
+			prompt:
+				"My Month-end report is on the last weekday of every month; make it every other month.",
+			rrule: `FREQ=MONTHLY;BYDAY=${WEEKDAYS.join(",")};BYSETPOS=-1;COUNT=6`,
+			summary: `caldav-mcp smoke ${id} Month-end report`,
+		},
+	];
+}
+
+/** Runs one case and returns its failures and the agent's caldav calls. */
+async function runCase(
+	client: Client,
+	calendarUrl: string,
+	c: Case,
+	uid: string,
+	id: string
+): Promise<{ calls: string[]; failures: string[] }> {
+	const failures: string[] = [];
+	let calls: string[] = [];
+	try {
+		await put(calendarUrl, uid, seriesIcs(uid, c.summary, c.first, c.rrule));
+		const turn = ask(c.prompt, randomUUID(), true, mcpConfig);
+		calls = turn.calls.map((call) => call.name);
+		if (turn.error) {
+			failures.push(`agent error: ${turn.error}`);
+		}
+		const rule = await storedRule(calendarUrl, uid);
+		failures.push(...(typeof rule === "string" ? [rule] : c.check(rule)));
+	} finally {
+		await client.callTool({
+			arguments: { calendarUrl, uid },
+			name: "delete_event",
+		});
+		// Any event the agent made in the series' place, by the run id in its summary.
+		const listed = JSON.parse(
+			textOf(
+				await client.callTool({
+					arguments: {
+						calendarUrl,
+						end: new Date(c.last.getTime() + DAY).toISOString(),
+						start: new Date(c.first.getTime() - DAY).toISOString(),
+					},
+					name: "list_events",
+				})
+			)
+		) as Array<{ summary?: string; uid: string }>;
+		const made = [
+			...new Set(
+				listed.filter((e) => e.summary?.includes(id)).map((e) => e.uid)
+			),
+		];
+		await Promise.all(
+			made.map((each) =>
+				client.callTool({
+					arguments: { calendarUrl, uid: each },
+					name: "delete_event",
+				})
+			)
+		);
+	}
+	return { calls, failures };
+}
+
+async function main() {
+	const id = randomUUID().slice(-8);
+	const only = process.env.SMOKE_CASE;
+	const selected = cases(id).filter((c) => !only || c.name === only);
+	if (selected.length === 0) {
+		throw new Error(`unknown SMOKE_CASE: ${only}`);
+	}
 
 	const client = new Client({ name: "smoke-agent-repeat", version: "0" });
 	await client.connect(
@@ -174,8 +311,7 @@ async function main() {
 			stderr: "inherit",
 		})
 	);
-	let calls: string[] = [];
-	let calendarUrl: string | undefined;
+	let failed = false;
 	try {
 		const [calendar] = JSON.parse(
 			textOf(await client.callTool({ arguments: {}, name: "list_calendars" }))
@@ -183,66 +319,33 @@ async function main() {
 		if (!calendar) {
 			throw new Error("the account has no calendar");
 		}
-		calendarUrl = calendar.url;
-		await put(calendar.url, uid, seriesIcs(uid, summary, first, until));
-		const turn = ask(
-			"Make the weekly sync every other week.",
-			randomUUID(),
-			true,
-			mcpConfig
-		);
-		calls = turn.calls.map((c) => c.name);
-		if (turn.error) {
-			failures.push(`agent error: ${turn.error}`);
-		}
-		const rule = await storedRule(calendar.url, uid);
-		failures.push(
-			...(typeof rule === "string" ? [rule] : checkRule(rule, until))
-		);
-	} finally {
-		try {
-			if (calendarUrl) {
-				await client.callTool({
-					arguments: { calendarUrl, uid },
-					name: "delete_event",
-				});
-				// Any event the agent made in the series' place.
-				const listed = JSON.parse(
-					textOf(
-						await client.callTool({
-							arguments: {
-								calendarUrl,
-								end: new Date(until.getTime() + DAY).toISOString(),
-								start: new Date(first.getTime() - DAY).toISOString(),
-							},
-							name: "list_events",
-						})
-					)
-				) as Array<{ summary?: string; uid: string }>;
-				const made = listed
-					.filter((e) => e.summary?.includes(uid.slice(-8)))
-					.map((e) => e.uid);
-				await Promise.all(
-					made.map((each) =>
-						client.callTool({
-							arguments: { calendarUrl, uid: each },
-							name: "delete_event",
-						})
-					)
+		// One case after the other, so no agent sees another case's series.
+		const passed = await selected.reduce<Promise<boolean>>(
+			async (before, c) => {
+				const ok = await before;
+				const uid = `caldav-mcp-smoke-${randomUUID()}`;
+				const { calls, failures } = await runCase(
+					client,
+					calendar.url,
+					c,
+					uid,
+					id
 				);
-			}
-		} finally {
-			await client.close();
-		}
+				for (const f of failures) {
+					console.log(`✗ ${f}`);
+				}
+				console.log(
+					`result: ${failures.length ? "fail" : "pass"} case=${c.name} server=${server} calls=${JSON.stringify([calls.length])} tools=${JSON.stringify(calls)}`
+				);
+				return failures.length === 0 && ok;
+			},
+			Promise.resolve(true)
+		);
+		failed = !passed;
+	} finally {
+		await client.close();
 	}
-
-	for (const f of failures) {
-		console.log(`✗ ${f}`);
-	}
-	console.log(
-		`result: ${failures.length ? "fail" : "pass"} server=${server} calls=${JSON.stringify([calls.length])} tools=${JSON.stringify(calls)}`
-	);
-	process.exitCode = failures.length ? 1 : 0;
+	process.exitCode = failed ? 1 : 0;
 }
 
 main().catch((error) => {
