@@ -1186,3 +1186,130 @@ describe("registerUpdateEvent on a series with overrides", () => {
 		});
 	});
 });
+
+// Issue #325: a rule without `freq` changes the parts of the stored rule it
+// names, instead of writing an RRULE without a frequency.
+describe("registerUpdateEvent recurrenceRule without freq", () => {
+	beforeEach(() => {
+		vi.stubEnv("TZ", "Europe/Berlin");
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	function stored(...lines: string[]): string {
+		return [
+			"BEGIN:VCALENDAR",
+			"VERSION:2.0",
+			"PRODID:-//Example Corp//Calendar//EN",
+			"BEGIN:VEVENT",
+			"UID:event-123",
+			"DTSTAMP:20261120T100000Z",
+			...lines,
+			"SUMMARY:Weekly sync",
+			"END:VEVENT",
+			"END:VCALENDAR",
+		].join("\r\n");
+	}
+	const timed = ["DTSTART:20261207T090000Z", "DTEND:20261207T100000Z"];
+	const wholeDay = ["DTSTART;VALUE=DATE:20261207", "DTEND;VALUE=DATE:20261208"];
+
+	async function rruleAfter(
+		storedIcs: string,
+		recurrenceRule: NonNullable<Parameters<ToolHandler>[0]["recurrenceRule"]>
+	): Promise<string[]> {
+		const written = await writtenBy(storedIcs, { recurrenceRule });
+		const vevent = new ICAL.Component(ICAL.parse(written)).getFirstSubcomponent(
+			"vevent"
+		);
+		return parts(String(vevent?.getFirstPropertyValue("rrule")));
+	}
+	// ical.js orders an RRULE's parts as it likes; compare them as a set.
+	const parts = (rrule: string) => rrule.split(";").sort();
+
+	it("keeps the stored frequency, days and count", async () => {
+		const rrule = await rruleAfter(
+			stored(...timed, "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10"),
+			{ interval: 2 }
+		);
+
+		expect(rrule).toEqual(parts("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;COUNT=10"));
+	});
+
+	it("keeps a stored UNTIL", async () => {
+		const rrule = await rruleAfter(
+			stored(...timed, "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270201T090000Z"),
+			{ interval: 2 }
+		);
+
+		expect(rrule).toEqual(
+			parts("FREQ=WEEKLY;INTERVAL=2;UNTIL=20270201T090000Z;BYDAY=MO")
+		);
+	});
+
+	it("keeps a whole-day series' UNTIL on its day", async () => {
+		const rrule = await rruleAfter(
+			stored(...wholeDay, "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270201"),
+			{ interval: 2 }
+		);
+
+		expect(rrule).toEqual(
+			parts("FREQ=WEEKLY;INTERVAL=2;UNTIL=20270201;BYDAY=MO")
+		);
+	});
+
+	it("replaces a stored UNTIL with a passed count", async () => {
+		const rrule = await rruleAfter(
+			stored(...timed, "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270201T090000Z"),
+			{ count: 4 }
+		);
+
+		expect(rrule).toEqual(parts("FREQ=WEEKLY;COUNT=4;BYDAY=MO"));
+	});
+
+	it("replaces a stored count with a passed until", async () => {
+		const rrule = await rruleAfter(
+			stored(...timed, "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10"),
+			{ until: "2027-02-01T09:00:00Z" }
+		);
+
+		expect(rrule).toEqual(parts("FREQ=WEEKLY;UNTIL=20270201T090000Z;BYDAY=MO"));
+	});
+
+	it("replaces the whole stored rule when freq is passed", async () => {
+		const rrule = await rruleAfter(
+			stored(...timed, "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10"),
+			{ freq: "WEEKLY", interval: 2 }
+		);
+
+		expect(rrule).toEqual(parts("FREQ=WEEKLY;INTERVAL=2"));
+	});
+
+	it("refuses a rule without freq on an event that does not repeat, writing nothing", async () => {
+		const mockClient = {
+			getEventsByHref: vi.fn().mockResolvedValue([existingEvent]),
+			updateEvent: vi.fn(),
+		};
+		const { server, getHandler } = makeServer();
+		registerUpdateEvent(
+			singleAccount(mockClient as unknown as CalDAVClient),
+			server
+		);
+		const handler = getHandler();
+		if (!handler) {
+			throw new Error("handler not registered");
+		}
+
+		await expect(
+			handler({
+				calendarUrl: "/f/test-calendar/",
+				recurrenceRule: { interval: 2 },
+				summary: "Renamed",
+				uid: "event-123",
+			})
+		).rejects.toThrow(
+			"no daily, weekly, monthly or yearly repeat rule to change, so recurrenceRule needs freq (DAILY, WEEKLY, MONTHLY, YEARLY). Nothing was changed."
+		);
+		expect(mockClient.updateEvent).not.toHaveBeenCalled();
+	});
+});

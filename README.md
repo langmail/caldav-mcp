@@ -373,12 +373,12 @@ Parameters:
 - `end`: string — End datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD), which is the last day the event covers (inclusive).
 - `location`: string (optional) — Where it takes place, as free text such as an address or a room
 - `organizer`: string (optional) — Organizer email (no mailto:), written as ORGANIZER; a scheduling-capable server (e.g. Radicale with the email/iMIP hook) uses it to send invitations, updates and cancellations to the attendees.
-- `recurrenceRule`: object (optional) — Makes the event repeat, from its `start` on. Omit for a one-off event.
+- `recurrenceRule`: object (optional) — Makes the event repeat from `start` on. `freq` is required (DAILY, WEEKLY, MONTHLY or YEARLY); the other fields narrow it.
   - `byday`: array of string (optional) — Weekdays it repeats on, as MO, TU, WE, TH, FR, SA, SU (e.g. ["MO", "WE"]); with MONTHLY a number in front picks one of them in the month (with YEARLY, in the year unless bymonth is set), e.g. 1MO for the first Monday, -1FR for the last Friday
   - `bymonth`: array of number (optional) — Months it repeats in, 1 (January) to 12 (December)
   - `bymonthday`: array of number (optional) — Days of the month it repeats on, 1 to 31, or negative to count from the month's end (-1 is the last day)
   - `count`: number (optional) — Number of occurrences, after which the series ends. Pass either count or until, not both; with neither the series never ends
-  - `freq`: enum (`DAILY` | `WEEKLY` | `MONTHLY` | `YEARLY`) (optional) — How often it repeats. Pass it in every rule
+  - `freq`: enum (`DAILY` | `WEEKLY` | `MONTHLY` | `YEARLY`) — How often it repeats
   - `interval`: number (optional) — Repeats every this many days, weeks, months or years (as `freq` says), e.g. 2 with WEEKLY for every other week. Defaults to 1
   - `until`: string (optional) — Last occurrence at or before this datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
 - `reminderBefore`: string (optional) — Display reminder before the event start, as ISO 8601 duration in weeks, days, hours, minutes or seconds (e.g. P3D, PT30M)
@@ -405,12 +405,12 @@ Parameters:
 - `end`: string (optional) — End datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD), which is the last day the event covers (inclusive).
 - `location`: string (optional) — New location, as free text; it replaces the stored one. An empty string removes it. Omit to keep it.
 - `organizer`: string (optional) — Organizer email (no mailto:); pass to set or change ORGANIZER, or an empty string to remove it (only when the event has no attendees). Omit to leave it as stored.
-- `recurrenceRule`: object (optional) — The event's new repeat rule. It replaces the stored rule as a whole: a field left out is not kept from it, so always pass `freq`. Passing it to a one-off event makes it repeat. Omit to keep the stored rule. No tool turns a series back into a one-off event.
+- `recurrenceRule`: object (optional) — With `freq`, replaces the stored repeat rule as a whole: fields left out are not kept. Without `freq`, changes only the fields passed and keeps the stored rule's other fields, e.g. `{interval: 2}` makes a weekly series repeat every other week on the same days, keeping its `count` or `until`; a passed `count` replaces a stored `until` and the other way round. Stored rule parts without a field here (such as BYSETPOS) are dropped either way. An event that does not repeat needs `freq`.
   - `byday`: array of string (optional) — Weekdays it repeats on, as MO, TU, WE, TH, FR, SA, SU (e.g. ["MO", "WE"]); with MONTHLY a number in front picks one of them in the month (with YEARLY, in the year unless bymonth is set), e.g. 1MO for the first Monday, -1FR for the last Friday
   - `bymonth`: array of number (optional) — Months it repeats in, 1 (January) to 12 (December)
   - `bymonthday`: array of number (optional) — Days of the month it repeats on, 1 to 31, or negative to count from the month's end (-1 is the last day)
   - `count`: number (optional) — Number of occurrences, after which the series ends. Pass either count or until, not both; with neither the series never ends
-  - `freq`: enum (`DAILY` | `WEEKLY` | `MONTHLY` | `YEARLY`) (optional) — How often it repeats. Pass it in every rule
+  - `freq`: enum (`DAILY` | `WEEKLY` | `MONTHLY` | `YEARLY`) (optional) — How often it repeats
   - `interval`: number (optional) — Repeats every this many days, weeks, months or years (as `freq` says), e.g. 2 with WEEKLY for every other week. Defaults to 1
   - `until`: string (optional) — Last occurrence at or before this datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
 - `reminderBefore`: string | null (optional) — Display reminder before the event start, as ISO 8601 duration in weeks, days, hours, minutes or seconds (e.g. P3D, PT30M). Replaces the event's existing display reminders; email and audio reminders are kept. Pass null to remove the display reminders.

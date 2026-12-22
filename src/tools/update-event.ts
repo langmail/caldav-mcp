@@ -22,8 +22,8 @@ import {
 import { eventsByUid } from "./find-by-uid.js";
 import type { RecurrenceRuleInput } from "./recurrence-rule.js";
 import {
-	replacedRecurrenceRuleSchema,
-	toRecurrenceRule,
+	mergeRecurrenceRule,
+	recurrenceRuleSchema,
 } from "./recurrence-rule.js";
 import { writableAlarms } from "./reminder.js";
 import type { SeriesChange } from "./series-overrides.js";
@@ -71,7 +71,11 @@ export const updateEventDefinition = {
 			.describe(
 				"Organizer email (no mailto:); pass to set or change ORGANIZER, or an empty string to remove it (only when the event has no attendees). Omit to leave it as stored."
 			),
-		recurrenceRule: replacedRecurrenceRuleSchema,
+		recurrenceRule: recurrenceRuleSchema
+			.optional()
+			.describe(
+				"With `freq`, replaces the stored repeat rule as a whole: fields left out are not kept. Without `freq`, changes only the fields passed and keeps the stored rule's other fields, e.g. `{interval: 2}` makes a weekly series repeat every other week on the same days, keeping its `count` or `until`; a passed `count` replaces a stored `until` and the other way round. Stored rule parts without a field here (such as BYSETPOS) are dropped either way. An event that does not repeat needs `freq`."
+			),
 		reminderBefore: reminderBeforeSchema
 			.nullable()
 			.optional()
@@ -270,7 +274,11 @@ export function registerUpdateEvent(
 				...(description !== undefined && { description }),
 				...(location !== undefined && { location }),
 				...(recurrenceRule !== undefined && {
-					recurrenceRule: toRecurrenceRule(recurrenceRule, effectiveWholeDay),
+					recurrenceRule: mergeRecurrenceRule(
+						existing,
+						recurrenceRule,
+						effectiveWholeDay
+					),
 				}),
 				...(alarms !== undefined && { alarms }),
 				...(customFields !== undefined && { customFields }),
