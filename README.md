@@ -369,22 +369,22 @@ Creates an event: something that happens at a time, such as a meeting or an appo
 Parameters:
 
 - `calendarUrl`: string — The calendar's `url` as list_calendars returns it, passed unchanged
-- `description`: string (optional)
+- `description`: string (optional) — Notes or details, as plain text
 - `end`: string — End datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD), which is the last day the event covers (inclusive).
-- `location`: string (optional)
+- `location`: string (optional) — Where it takes place, as free text such as an address or a room
 - `organizer`: string (optional) — Organizer email (no mailto:), written as ORGANIZER; a scheduling-capable server (e.g. Radicale with the email/iMIP hook) uses it to send invitations, updates and cancellations to the attendees.
 - `recurrenceRule`: object (optional) — Makes the event repeat from `start` on. `freq` is required (DAILY, WEEKLY, MONTHLY or YEARLY); the other fields narrow it.
-  - `byday`: array of string (optional)
-  - `bymonth`: array of number (optional)
-  - `bymonthday`: array of number (optional)
-  - `count`: number (optional)
-  - `freq`: enum (`DAILY` | `WEEKLY` | `MONTHLY` | `YEARLY`)
-  - `interval`: number (optional)
+  - `byday`: array of string (optional) — Weekdays it repeats on, as MO, TU, WE, TH, FR, SA, SU (e.g. ["MO", "WE"]); with MONTHLY a number in front picks one of them in the month (with YEARLY, in the year unless bymonth is set), e.g. 1MO for the first Monday, -1FR for the last Friday
+  - `bymonth`: array of number (optional) — Months it repeats in, 1 (January) to 12 (December)
+  - `bymonthday`: array of number (optional) — Days of the month it repeats on, 1 to 31, or negative to count from the month's end (-1 is the last day)
+  - `count`: number (optional) — Number of occurrences, after which the series ends. Pass either count or until, not both. With neither the series never ends, except that update_event without `freq` keeps the stored end
+  - `freq`: enum (`DAILY` | `WEEKLY` | `MONTHLY` | `YEARLY`) — How often it repeats
+  - `interval`: number (optional) — Repeats every this many days, weeks, months or years (as `freq` says), e.g. 2 with WEEKLY for every other week. Left out, it is 1, except that update_event without `freq` keeps the stored interval
   - `until`: string (optional) — Last occurrence at or before this datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
 - `reminderBefore`: string (optional) — Display reminder before the event start, as ISO 8601 duration in weeks, days, hours, minutes or seconds (e.g. P3D, PT30M)
 - `start`: string — Start datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD).
 - `attendees`: array of string (optional) — Attendee emails (no mailto:), written as ATTENDEE lines; a scheduling-capable server mails them the invitation. Requires organizer.
-- `summary`: string
+- `summary`: string — Title, as calendar and task apps show it
 - `transparent`: boolean (optional) — Mark the event as free (true) or busy (false)
 - `wholeDay`: boolean (optional) — Create as a whole-day event
 
@@ -401,22 +401,22 @@ Changes an existing event; only the fields provided change. Use it to rename, mo
 Parameters:
 
 - `calendarUrl`: string — The calendar's `url` as list_calendars returns it, passed unchanged
-- `description`: string (optional)
+- `description`: string (optional) — New notes, as plain text; they replace the stored ones. An empty string removes them. Omit to keep them.
 - `end`: string (optional) — End datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD), which is the last day the event covers (inclusive).
-- `location`: string (optional)
+- `location`: string (optional) — New location, as free text; it replaces the stored one. An empty string removes it. Omit to keep it.
 - `organizer`: string (optional) — Organizer email (no mailto:); pass to set or change ORGANIZER, or an empty string to remove it (only when the event has no attendees). Omit to leave it as stored.
-- `recurrenceRule`: object (optional) — With `freq`, replaces the stored repeat rule as a whole: fields left out are not kept. Without `freq`, changes only the fields passed and keeps the stored rule's other fields, e.g. `{interval: 2}` makes a weekly series repeat every other week on the same days, keeping its `count` or `until`; a passed `count` replaces a stored `until` and the other way round. Stored rule parts without a field here (such as BYSETPOS) are dropped either way. An event that does not repeat needs `freq`.
-  - `byday`: array of string (optional)
-  - `bymonth`: array of number (optional)
-  - `bymonthday`: array of number (optional)
-  - `count`: number (optional)
-  - `freq`: enum (`DAILY` | `WEEKLY` | `MONTHLY` | `YEARLY`) (optional)
-  - `interval`: number (optional)
+- `recurrenceRule`: object (optional) — With `freq`, replaces the stored repeat rule as a whole: fields left out are not kept. Without `freq`, changes only the fields passed and keeps the stored rule's other fields, e.g. `{interval: 2}` makes a weekly series repeat every other week on the same days, keeping its `count` or `until`; a passed `count` replaces a stored `until` and the other way round. Stored rule parts without a field here (such as BYSETPOS) are dropped either way. An event that does not repeat needs `freq`. No tool turns a series back into a one-off event.
+  - `byday`: array of string (optional) — Weekdays it repeats on, as MO, TU, WE, TH, FR, SA, SU (e.g. ["MO", "WE"]); with MONTHLY a number in front picks one of them in the month (with YEARLY, in the year unless bymonth is set), e.g. 1MO for the first Monday, -1FR for the last Friday
+  - `bymonth`: array of number (optional) — Months it repeats in, 1 (January) to 12 (December)
+  - `bymonthday`: array of number (optional) — Days of the month it repeats on, 1 to 31, or negative to count from the month's end (-1 is the last day)
+  - `count`: number (optional) — Number of occurrences, after which the series ends. Pass either count or until, not both. With neither the series never ends, except that update_event without `freq` keeps the stored end
+  - `freq`: enum (`DAILY` | `WEEKLY` | `MONTHLY` | `YEARLY`) (optional) — How often it repeats
+  - `interval`: number (optional) — Repeats every this many days, weeks, months or years (as `freq` says), e.g. 2 with WEEKLY for every other week. Left out, it is 1, except that update_event without `freq` keeps the stored interval
   - `until`: string (optional) — Last occurrence at or before this datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
 - `reminderBefore`: string | null (optional) — Display reminder before the event start, as ISO 8601 duration in weeks, days, hours, minutes or seconds (e.g. P3D, PT30M). Replaces the event's existing display reminders; email and audio reminders are kept. Pass null to remove the display reminders.
 - `start`: string (optional) — Start datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD).
 - `attendees`: array of string (optional) — The complete new attendee list (no mailto:): it replaces the stored one, so get the current attendees from list_events and include everyone who should stay. On a recurring event it replaces the attendees of every occurrence, including occurrences that list_events shows with their own attendees. An empty list removes all attendees. Omit to leave them as stored. Requires an organizer.
-- `summary`: string (optional)
+- `summary`: string (optional) — New title. Omit to keep the stored one.
 - `transparent`: boolean | null (optional) — Mark the event as free (true) or busy (false). Pass null to clear the free/busy status.
 - `uid`: string — Unique identifier of the event to update (obtained from list_events)
 - `wholeDay`: boolean (optional) — Update whether this is a whole-day event
@@ -468,13 +468,13 @@ Creates a task (VTODO) in one calendar. Use it for something to do, with or with
 Parameters:
 
 - `calendarUrl`: string — The calendar's `url` as list_calendars returns it, passed unchanged
-- `description`: string (optional)
+- `description`: string (optional) — Notes or details, as plain text
 - `due`: string (optional) — Due datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
-- `location`: string (optional)
+- `location`: string (optional) — Where it takes place, as free text such as an address or a room
 - `reminderAt`: string (optional) — When the user's devices should notify about the task: a clock time, not an offset from the due date. For "an hour before it's due", pass the due time minus one hour (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
 - `start`: string (optional) — Start datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
-- `status`: enum (`NEEDS-ACTION` | `COMPLETED` | `IN-PROCESS` | `CANCELLED`) (optional) — Defaults to NEEDS-ACTION when omitted
-- `summary`: string
+- `status`: enum (`NEEDS-ACTION` | `COMPLETED` | `IN-PROCESS` | `CANCELLED`) (optional) — NEEDS-ACTION (open), IN-PROCESS (being worked on), COMPLETED (done) or CANCELLED. Defaults to NEEDS-ACTION when omitted
+- `summary`: string — Title, as calendar and task apps show it
 
 Returns:
 
@@ -489,13 +489,13 @@ Changes an existing task (VTODO); only the fields provided change. Use it to ren
 Parameters:
 
 - `calendarUrl`: string — The calendar's `url` as list_calendars returns it, passed unchanged
-- `description`: string (optional)
+- `description`: string (optional) — New notes, as plain text; they replace the stored ones. An empty string removes them. Omit to keep them.
 - `due`: string (optional) — New due datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
-- `location`: string (optional)
+- `location`: string (optional) — New location, as free text; it replaces the stored one. An empty string removes it. Omit to keep it.
 - `reminderAt`: string | null (optional) — When the user's devices should notify about the task: a clock time, not an offset from the due date. For "an hour before it's due", pass the due time minus one hour. Replaces all existing reminders; `null` removes them; omit to keep them (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
 - `start`: string (optional) — New start datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z)
-- `status`: enum (`NEEDS-ACTION` | `COMPLETED` | `IN-PROCESS` | `CANCELLED`) (optional)
-- `summary`: string (optional)
+- `status`: enum (`NEEDS-ACTION` | `COMPLETED` | `IN-PROCESS` | `CANCELLED`) (optional) — New status: NEEDS-ACTION (open), IN-PROCESS (being worked on), COMPLETED (done) or CANCELLED. To mark a task done use complete_todo. Setting COMPLETED records when the task was completed, unless a completion time is already stored; changing from COMPLETED to another status clears that time. Omit to keep the status.
+- `summary`: string (optional) — New title. Omit to keep the stored one.
 - `uid`: string — Unique identifier of the todo to update (from list_todos)
 
 Returns:

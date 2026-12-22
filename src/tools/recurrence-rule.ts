@@ -83,16 +83,39 @@ export function mergeRecurrenceRule(
 }
 
 export const recurrenceRuleSchema = z.object({
-	byday: z.array(z.string()).optional(), // e.g. ["MO", "TU"]
-	bymonth: z.array(z.number()).optional(),
-	bymonthday: z.array(z.number()).optional(),
-	count: z.number().optional(),
-	freq: z.enum(FREQUENCIES).optional(),
-	interval: z.number().optional(),
+	byday: z
+		.array(z.string())
+		.optional()
+		.describe(
+			'Weekdays it repeats on, as MO, TU, WE, TH, FR, SA, SU (e.g. ["MO", "WE"]); with MONTHLY a number in front picks one of them in the month (with YEARLY, in the year unless bymonth is set), e.g. 1MO for the first Monday, -1FR for the last Friday'
+		),
+	bymonth: z
+		.array(z.number())
+		.optional()
+		.describe("Months it repeats in, 1 (January) to 12 (December)"),
+	bymonthday: z
+		.array(z.number())
+		.optional()
+		.describe(
+			"Days of the month it repeats on, 1 to 31, or negative to count from the month's end (-1 is the last day)"
+		),
+	count: z
+		.number()
+		.optional()
+		.describe(
+			"Number of occurrences, after which the series ends. Pass either count or until, not both. With neither the series never ends, except that update_event without `freq` keeps the stored end"
+		),
+	freq: z.enum(FREQUENCIES).optional().describe("How often it repeats"),
+	interval: z
+		.number()
+		.optional()
+		.describe(
+			"Repeats every this many days, weeks, months or years (as `freq` says), e.g. 2 with WEEKLY for every other week. Left out, it is 1, except that update_event without `freq` keeps the stored interval"
+		),
 	until: isoDateTime("Last occurrence at or before this datetime").optional(),
 });
 
 /** `create_event` has no stored rule to keep, so `freq` is required. */
 export const createRecurrenceRuleSchema = recurrenceRuleSchema.extend({
-	freq: z.enum(FREQUENCIES),
+	freq: z.enum(FREQUENCIES).describe("How often it repeats"),
 });

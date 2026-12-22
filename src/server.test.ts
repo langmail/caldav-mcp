@@ -15,6 +15,26 @@ const findKey = (node: unknown, key: string, path = "$"): string[] => {
 	]);
 };
 
+interface JsonSchema {
+	anyOf?: JsonSchema[];
+	description?: string;
+	items?: JsonSchema;
+	properties?: Record<string, JsonSchema>;
+}
+
+// The path of every property, at any depth (inside array items and nullable
+// `anyOf` wrappers too), that has no non-empty description of its own.
+const undescribedArguments = (schema: JsonSchema, path: string): string[] => [
+	...Object.entries(schema.properties ?? {}).flatMap(([name, property]) => [
+		...(property.description?.trim() ? [] : [`${path}.${name}`]),
+		...undescribedArguments(property, `${path}.${name}`),
+	]),
+	...(schema.items ? undescribedArguments(schema.items, `${path}[]`) : []),
+	...(schema.anyOf ?? []).flatMap((member) =>
+		undescribedArguments(member, path)
+	),
+];
+
 describe("createServer", () => {
 	let mcpClient: Client;
 
@@ -95,6 +115,14 @@ describe("createServer", () => {
 			};
 			expect(field.description, tool.name).toContain("list_calendars");
 		}
+	});
+
+	it("describes every argument of every tool, nested ones included", async () => {
+		const { tools } = await mcpClient.listTools();
+
+		expect(
+			tools.flatMap((tool) => undescribedArguments(tool.inputSchema, tool.name))
+		).toEqual([]);
 	});
 
 	// Grammar-constrained clients (llama.cpp) fail to compile the regex zod

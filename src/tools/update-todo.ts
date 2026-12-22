@@ -6,8 +6,9 @@ import { todosByUid } from "./find-by-uid.js";
 import { isoDateTime } from "./iso-datetime.js";
 import { updatedAlarms } from "./reminder.js";
 import { seriesTodo } from "./series-todo.js";
+import { updateTextFields } from "./text-fields.js";
 import type { TodoStatus } from "./todo-status.js";
-import { todoStatusSchema } from "./todo-status.js";
+import { todoStatusSchema, todoStatusValues } from "./todo-status.js";
 
 interface UpdateTodoInput {
 	calendarUrl: string;
@@ -38,16 +39,20 @@ export const updateTodoDefinition = {
 		"Changes an existing task (VTODO); only the fields provided change. Use it to rename or reschedule a task, set or remove its reminder, or reopen it; to mark a task done use complete_todo, and to remove it use delete_todo. Returns the task's `uid`. `reminderAt` replaces the task's reminders with one at that time, `null` removes all of them, and omitting it keeps them.",
 	inputSchema: {
 		calendarUrl: calendarUrlSchema,
-		description: z.string().optional(),
+		description: updateTextFields.description,
 		due: isoDateTime("New due datetime").optional(),
-		location: z.string().optional(),
+		location: updateTextFields.location,
 		reminderAt: reminderAtSchema
 			.nullable()
 			.optional()
 			.describe(reminderAtSchema.description ?? ""),
 		start: isoDateTime("New start datetime").optional(),
-		status: todoStatusSchema.optional(),
-		summary: z.string().optional(),
+		status: todoStatusSchema
+			.optional()
+			.describe(
+				`New status: ${todoStatusValues}. To mark a task done use complete_todo. Setting COMPLETED records when the task was completed, unless a completion time is already stored; changing from COMPLETED to another status clears that time. Omit to keep the status.`
+			),
+		summary: updateTextFields.summary,
 		uid: z
 			.string()
 			.describe("Unique identifier of the todo to update (from list_todos)"),

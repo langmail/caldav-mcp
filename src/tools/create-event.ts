@@ -20,6 +20,7 @@ import {
 	createRecurrenceRuleSchema,
 	toRecurrenceRule,
 } from "./recurrence-rule.js";
+import { createTextFields } from "./text-fields.js";
 import {
 	eventEndSchema,
 	eventStartSchema,
@@ -52,9 +53,9 @@ export const createEventDefinition = {
 		"Creates an event: something that happens at a time, such as a meeting or an appointment, in one calendar. Use it when the user wants time blocked or people invited; for a to-do, or when the user asks to be reminded to do something, use create_todo instead. Returns the new event's `uid`. For all-day events, set `wholeDay` to true. For a single-day all-day event, use `start` and `end` datetimes on the same calendar date; they do not need to be identical timestamps.",
 	inputSchema: {
 		calendarUrl: calendarUrlSchema,
-		description: z.string().optional(),
+		description: createTextFields.description,
 		end: eventEndSchema,
-		location: z.string().optional(),
+		location: createTextFields.location,
 		organizer: emailAddressSchema
 			.optional()
 			.describe(
@@ -77,7 +78,7 @@ export const createEventDefinition = {
 			.describe(
 				"Attendee emails (no mailto:), written as ATTENDEE lines; a scheduling-capable server mails them the invitation. Requires organizer."
 			),
-		summary: z.string(),
+		summary: createTextFields.summary,
 		transparent: transparentSchema
 			.optional()
 			.describe("Mark the event as free (true) or busy (false)"),
