@@ -4,6 +4,7 @@ import {
 	toAbsoluteUrl,
 	toCalendarPath,
 } from "./tools/caldav-href.js";
+import { writeVtimezones } from "./tools/vtimezone.js";
 
 interface Account {
 	/**
@@ -88,6 +89,11 @@ export class Accounts {
 
 	constructor(accounts: readonly Account[]) {
 		this.#accounts = accounts;
+		for (const account of accounts) {
+			for (const client of [account.client, ...(account.calendarHomes ?? [])]) {
+				writeVtimezones(client);
+			}
+		}
 	}
 
 	/**

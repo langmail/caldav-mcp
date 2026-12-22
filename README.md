@@ -385,12 +385,13 @@ Parameters:
 - `start`: string — Start datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD).
 - `attendees`: array of string (optional) — Attendee emails (no mailto:), written as ATTENDEE lines; a scheduling-capable server mails them the invitation. Requires organizer.
 - `summary`: string
+- `timeZone`: string (optional) — The user's time zone as an IANA name, e.g. Europe/Berlin or America/New_York. The event is stored in this zone, so it stays at the same local time across daylight saving changes; `start` must carry the zone's offset on that date. Pass it whenever the user's zone is known, above all for a repeating event: without one, a series is stored in UTC and moves by an hour in local time when daylight saving time changes. Ignored for whole-day events.
 - `transparent`: boolean (optional) — Mark the event as free (true) or busy (false)
 - `wholeDay`: boolean (optional) — Create as a whole-day event
 
 Returns:
 
-- The unique ID of the created event
+- The unique ID of the created event. For a repeating timed event stored without a time zone and without `timeZone`, a further text item says so and how to keep its local time.
 
 ### update_event
 
@@ -417,13 +418,14 @@ Parameters:
 - `start`: string (optional) — Start datetime (ISO 8601 with an offset, e.g. 2026-05-01T09:00:00+02:00 or 2026-05-01T07:00:00Z). A whole-day event also accepts a plain date (YYYY-MM-DD).
 - `attendees`: array of string (optional) — The complete new attendee list (no mailto:): it replaces the stored one, so get the current attendees from list_events and include everyone who should stay. On a recurring event it replaces the attendees of every occurrence, including occurrences that list_events shows with their own attendees. An empty list removes all attendees. Omit to leave them as stored. Requires an organizer.
 - `summary`: string (optional)
+- `timeZone`: string (optional) — The user's time zone as an IANA name, e.g. Europe/Berlin or America/New_York. Sets or changes the zone the event is stored in and keeps its times as instants; with a new `start`, `start` must carry the zone's offset on that date. Omit it to keep the event's zone: a new `start` is then written as local time in that zone. Pass it whenever the user's zone is known, above all for a repeating event: without one, a series is stored in UTC and moves by an hour in local time when daylight saving time changes. Ignored for whole-day events.
 - `transparent`: boolean | null (optional) — Mark the event as free (true) or busy (false). Pass null to clear the free/busy status.
 - `uid`: string — Unique identifier of the event to update (obtained from list_events)
 - `wholeDay`: boolean (optional) — Update whether this is a whole-day event
 
 Returns:
 
-- The unique ID of the updated event. When `attendees` removed or added anyone on occurrences of a series that had their own attendees, a further text item names each such occurrence by its start, with who was removed and added there.
+- The unique ID of the updated event. When `attendees` removed or added anyone on occurrences of a series that had their own attendees, a further text item names each such occurrence by its start, with who was removed and added there. When a call that sets `start` or `recurrenceRule` without `timeZone` leaves a repeating timed event without a time zone, a last text item says so and how to keep its local time.
 
 ### delete_event
 

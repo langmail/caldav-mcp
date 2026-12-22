@@ -1,5 +1,6 @@
 import ICAL from "ical.js";
 import type { Event } from "ts-caldav";
+import { formatterFor, wallClockMs } from "./time-zone.js";
 
 /**
  * Client side expansion of recurring events.
@@ -70,44 +71,6 @@ export interface Occurrence {
 	/** True when the occurrence belongs to a recurring series. */
 	recurring: boolean;
 	start: Date;
-}
-
-const zoneFormatters = new Map<string, Intl.DateTimeFormat | undefined>();
-
-function formatterFor(tzid: string): Intl.DateTimeFormat | undefined {
-	if (!zoneFormatters.has(tzid)) {
-		let formatter: Intl.DateTimeFormat | undefined;
-		try {
-			formatter = new Intl.DateTimeFormat("en-US", {
-				day: "numeric",
-				hour: "numeric",
-				hourCycle: "h23",
-				minute: "numeric",
-				month: "numeric",
-				second: "numeric",
-				timeZone: tzid,
-				year: "numeric",
-			});
-		} catch {
-			formatter = undefined;
-		}
-		zoneFormatters.set(tzid, formatter);
-	}
-	return zoneFormatters.get(tzid);
-}
-
-function wallClockMs(formatter: Intl.DateTimeFormat, instant: Date): number {
-	const parts = formatter.formatToParts(instant);
-	const part = (type: Intl.DateTimeFormatPartTypes) =>
-		Number(parts.find((p) => p.type === type)?.value);
-	return Date.UTC(
-		part("year"),
-		part("month") - 1,
-		part("day"),
-		part("hour"),
-		part("minute"),
-		part("second")
-	);
 }
 
 /**

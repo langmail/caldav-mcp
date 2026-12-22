@@ -110,7 +110,10 @@ async function main() {
 		if (result.isError) {
 			throw new Error(`${name}: ${textOf(result)}`);
 		}
-		return textOf(result);
+		// The first item is the uid or the listing; notes follow it.
+		const [first] = (result as { content?: Array<{ text?: string }> })
+			.content ?? [{}];
+		return first?.text ?? "";
 	};
 
 	try {

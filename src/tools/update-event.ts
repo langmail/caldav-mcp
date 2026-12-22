@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { Alarm } from "ts-caldav";
+import type { Alarm, Event } from "ts-caldav";
 import { z } from "zod";
 import type { AccessLevel } from "../access.js";
 import { noSendNote, refuseAttendees } from "../access.js";
@@ -19,6 +19,12 @@ import {
 	updatedAlarms,
 	updatedCustomFields,
 } from "./event-extras.js";
+import {
+	chooseTimeZone,
+	timeZoneDescription,
+	timeZoneSchema,
+	utcSeriesNote,
+} from "./event-time-zone.js";
 import { eventsByUid } from "./find-by-uid.js";
 import type { RecurrenceRuleInput } from "./recurrence-rule.js";
 import {
@@ -28,6 +34,7 @@ import {
 import { writableAlarms } from "./reminder.js";
 import type { SeriesChange } from "./series-overrides.js";
 import { inheritToOverrides } from "./series-overrides.js";
+import { formatterFor, instantOfWallClock, wallClockIn } from "./time-zone.js";
 import {
 	carryOverWholeDayDates,
 	eventEndSchema,
@@ -46,6 +53,7 @@ interface UpdateEventInput {
 	reminderBefore?: string | null | undefined;
 	start?: string | undefined;
 	summary?: string | undefined;
+	timeZone?: string | undefined;
 	transparent?: boolean | null | undefined;
 	uid: string;
 	wholeDay?: boolean | undefined;
@@ -89,6 +97,13 @@ export const updateEventDefinition = {
 				"The complete new attendee list (no mailto:): it replaces the stored one, so get the current attendees from list_events and include everyone who should stay. On a recurring event it replaces the attendees of every occurrence, including occurrences that list_events shows with their own attendees. An empty list removes all attendees. Omit to leave them as stored. Requires an organizer."
 			),
 		summary: z.string().optional(),
+		timeZone: timeZoneSchema
+			.optional()
+			.describe(
+				timeZoneDescription(
+					"Sets or changes the zone the event is stored in and keeps its times as instants; with a new `start`, `start` must carry the zone's offset on that date. Omit it to keep the event's zone: a new `start` is then written as local time in that zone."
+				)
+			),
 		transparent: transparentSchema
 			.nullable()
 			.optional()
@@ -107,7 +122,7 @@ export const updateEventDefinition = {
 	},
 	name: "update_event",
 	returns:
-		"The unique ID of the updated event. When `attendees` removed or added anyone on occurrences of a series that had their own attendees, a further text item names each such occurrence by its start, with who was removed and added there.",
+		"The unique ID of the updated event. When `attendees` removed or added anyone on occurrences of a series that had their own attendees, a further text item names each such occurrence by its start, with who was removed and added there. When a call that sets `start` or `recurrenceRule` without `timeZone` leaves a repeating timed event without a time zone, a last text item says so and how to keep its local time.",
 } as const;
 
 type CustomFields = Record<string, string | string[]>;
@@ -181,6 +196,122 @@ function seriesChange(
 	};
 }
 
+/**
+ * The EXDATEs of a series that moves from one zone to another, each moved
+ * with its slot: the slots keep their wall-clock distance from DTSTART, whose
+ * instant stays, so a slot whose date has another offset in the new zone
+ * moves to another instant.
+ */
+function shiftedExdates(
+	existing: Event,
+	zone: string | undefined
+): Date[] | undefined {
+	if (!existing.exdates?.length) {
+		return existing.exdates;
+	}
+	const from = existing.startTzid
+		? formatterFor(existing.startTzid)
+		: undefined;
+	const to = zone ? formatterFor(zone) : undefined;
+	const shift =
+		wallClockIn(to, existing.start) - wallClockIn(from, existing.start);
+	return existing.exdates.map((date) =>
+		instantOfWallClock(to, wallClockIn(from, date) + shift)
+	);
+}
+
+/**
+ * The zone this call writes the event's times in (issue #342): the caller's
+ * `timeZone`, else the stored zone, else, with a new `start`, the process
+ * zone (`chooseTimeZone`). A series with occurrences changed one by one keeps
+ * its zone, and an explicit change of it is refused: their RECURRENCE-IDs
+ * would no longer name their slots (issue #344).
+ */
+function zoneFor(
+	events: Event[],
+	existing: Event,
+	args: UpdateEventInput
+): string | undefined {
+	const zone = chooseTimeZone({
+		explicit: args.timeZone,
+		start: args.start,
+		stored: existing.startTzid,
+	});
+	if (
+		zone === existing.startTzid ||
+		!events.some((event) => event.recurrenceId)
+	) {
+		return zone;
+	}
+	if (args.timeZone !== undefined) {
+		throw new Error(
+			"This series has occurrences that were changed one by one, and update_event cannot move such a series to another time zone yet. Nothing was saved. Leave out timeZone to keep the series' current zone."
+		);
+	}
+	return existing.startTzid;
+}
+
+/**
+ * The stored event with its times in the zone this call chooses (`zoneFor`).
+ * `utcSeries` is true when a call that sets `start` or `recurrenceRule`
+ * without `timeZone` leaves a repeating timed event in UTC.
+ */
+function inZone(
+	events: Event[],
+	existing: Event,
+	args: UpdateEventInput,
+	wholeDay: boolean | undefined
+): { event: Event; utcSeries: boolean } {
+	if (wholeDay) {
+		return { event: existing, utcSeries: false };
+	}
+	const zone = zoneFor(events, existing, args);
+	const repeats =
+		args.recurrenceRule !== undefined || existing.recurrenceRule !== undefined;
+	const utcSeries =
+		zone === undefined &&
+		args.timeZone === undefined &&
+		repeats &&
+		(args.start !== undefined || args.recurrenceRule !== undefined);
+	if (zone === existing.startTzid) {
+		return { event: existing, utcSeries };
+	}
+	const {
+		endTzid: _end,
+		startTzid: _start,
+		exdates: _exdates,
+		...rest
+	} = existing;
+	const exdates = shiftedExdates(existing, zone);
+	return {
+		event: {
+			...rest,
+			...(zone !== undefined && { endTzid: zone, startTzid: zone }),
+			...(exdates !== undefined && { exdates }),
+		},
+		utcSeries,
+	};
+}
+
+/** The tool result: the uid, then what the caller should know. */
+function updateResult(
+	uid: string,
+	attendeeChanges: string[],
+	utcSeries: boolean
+) {
+	const notes = [
+		...(attendeeChanges.length > 0
+			? [
+					`These occurrences had their own attendees and now have the series' list:\n${attendeeChanges.join("\n")}`,
+				]
+			: []),
+		...(utcSeries ? [utcSeriesNote(uid)] : []),
+	];
+	return {
+		content: [uid, ...notes].map((text) => ({ text, type: "text" as const })),
+	};
+}
+
 export function registerUpdateEvent(
 	accounts: Accounts,
 	server: McpServer,
@@ -239,6 +370,12 @@ export function registerUpdateEvent(
 			);
 
 			const effectiveWholeDay = wholeDay ?? existing.wholeDay;
+			const { event: zoned, utcSeries } = inZone(
+				events,
+				existing,
+				args,
+				effectiveWholeDay
+			);
 			const alarms = updatedAlarms(
 				existing.alarms && writableAlarms(existing.alarms),
 				reminderBefore,
@@ -258,7 +395,7 @@ export function registerUpdateEvent(
 			);
 
 			const updated = await client.updateEvent(calendarUrl, {
-				...existing,
+				...zoned,
 				// Dates the caller doesn't pass are carried over; reshape them so the
 				// writer stores the same days. Explicit values below override these.
 				...(effectiveWholeDay && carryOverWholeDayDates(existing)),
@@ -284,19 +421,7 @@ export function registerUpdateEvent(
 				...(ics !== undefined && { ics }),
 			});
 
-			return {
-				content: [
-					{ text: updated.uid, type: "text" as const },
-					...(attendeeChanges.length > 0
-						? [
-								{
-									text: `These occurrences had their own attendees and now have the series' list:\n${attendeeChanges.join("\n")}`,
-									type: "text" as const,
-								},
-							]
-						: []),
-				],
-			};
+			return updateResult(updated.uid, attendeeChanges, utcSeries);
 		}
 	);
 }
