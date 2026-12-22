@@ -103,14 +103,14 @@ export const recurrenceRuleSchema = z.object({
 		.number()
 		.optional()
 		.describe(
-			"Number of occurrences, after which the series ends. Pass either count or until, not both; with neither the series never ends"
+			"Number of occurrences, after which the series ends. Pass either count or until, not both. With neither the series never ends, except that update_event without `freq` keeps the stored end"
 		),
 	freq: z.enum(FREQUENCIES).optional().describe("How often it repeats"),
 	interval: z
 		.number()
 		.optional()
 		.describe(
-			"Repeats every this many days, weeks, months or years (as `freq` says), e.g. 2 with WEEKLY for every other week. Defaults to 1"
+			"Repeats every this many days, weeks, months or years (as `freq` says), e.g. 2 with WEEKLY for every other week. Left out, it is 1, except that update_event without `freq` keeps the stored interval"
 		),
 	until: isoDateTime("Last occurrence at or before this datetime").optional(),
 });
