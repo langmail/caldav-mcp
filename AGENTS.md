@@ -10,7 +10,7 @@ MCP server exposing CalDAV calendar operations as tools for AI assistants.
 
 ## Before committing
 
-- Run `npm install` once after cloning: its `prepare` script installs the git hooks (Biome, tests, docs, commitlint). Without it nothing checks your commits locally.
+- Run `npm install` once after cloning: its `prepare` script installs the git hooks in `lefthook.yml`. Without it nothing checks your commits locally.
 - If a hook fails, fix the cause; `npm run check:fix` fixes most Biome errors.
 
 ## Smoke tests
