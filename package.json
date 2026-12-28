@@ -69,7 +69,7 @@
 		"@biomejs/biome": "^2.5.15",
 		"@commitlint/cli": "^21.0.0",
 		"@commitlint/config-conventional": "^21.0.0",
-		"@modelcontextprotocol/client": "2.5.0",
+		"@modelcontextprotocol/client": "2.6.0",
 		"@semantic-release/changelog": "^8.0.0",
 		"@semantic-release/git": "^12.0.0",
 		"@semantic-release/github": "^13.0.0",
@@ -82,7 +82,7 @@
 		"shx": "^0.4.0",
 		"tsx": "^4.21.0",
 		"typescript": "^7.0.2",
-		"ultracite": "8.3.2",
+		"ultracite": "8.4.1",
 		"vitest": "^5.0.0"
 	},
 	"engines": {
