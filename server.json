@@ -66,6 +66,14 @@
 					"isRequired": false,
 					"format": "string",
 					"isSecret": false
+				},
+				{
+					"name": "MCP_ACCESS",
+					"description": "Optional: what the agent may do, for every account. read-only reads the calendars and tasks; no-send also changes them but refuses event writes that involve attendees, which could email other people; everything (the default) allows all tools. The --access flag wins over it",
+					"isRequired": false,
+					"format": "string",
+					"isSecret": false,
+					"choices": ["read-only", "no-send", "everything"]
 				}
 			]
 		}
